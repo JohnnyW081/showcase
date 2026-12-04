@@ -77,7 +77,7 @@ body{
   margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro SC","SF Pro Text",
               "PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
-  font-size:14px;line-height:1.5;
+  font-size:13.5px;line-height:1.55;
   -webkit-font-smoothing:antialiased;
   transition:background .2s,color .2s;
 }
@@ -97,9 +97,9 @@ header{
 }
 header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 .hd-left{min-width:0}
-.hd-title{font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
+.hd-title{font-size:18px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
 .hd-sub{
-  color:var(--muted);font-size:12px;margin-top:4px;
+  color:var(--muted);font-size:11.5px;margin-top:3px;
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;
 }
 .live{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:500}
@@ -111,7 +111,7 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 }
 .hd-theme button{
   border:0;background:transparent;color:var(--muted);cursor:pointer;
-  font-size:12.5px;padding:6px 11px;border-radius:8px;transition:.15s;
+  font-size:11.5px;padding:5px 10px;border-radius:8px;transition:.15s;
 }
 .hd-theme button.active{background:var(--inset);color:var(--text);font-weight:500}
 .hd-nav{
@@ -119,7 +119,7 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
   border:1px solid var(--line);border-radius:11px;background:var(--surface);
 }
 .hd-nav a{
-  font-size:13px;font-weight:500;color:var(--muted);
+  font-size:12.5px;font-weight:500;color:var(--muted);
   padding:7px 14px;border-radius:8px;transition:.15s;white-space:nowrap;
 }
 .hd-nav a:hover{color:var(--text);background:var(--inset)}
@@ -129,17 +129,17 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 .controls{padding:18px 0 6px;display:flex;flex-direction:column;gap:14px}
 .search{
   width:100%;height:48px;border:1px solid var(--line);border-radius:12px;
-  padding:0 14px;font-size:14px;background:var(--card);color:var(--text);
+  padding:0 13px;font-size:13px;background:var(--card);color:var(--text);
   font-family:inherit;outline:none;transition:border-color .18s;
 }
 .search::placeholder{color:var(--faint)}
 .search:focus{border-color:var(--blue)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.label{font-size:13px;color:var(--faint);width:32px;flex-shrink:0}
+.label{font-size:11.5px;color:var(--faint);width:32px;flex-shrink:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{
   border:1px solid var(--line);background:var(--card);border-radius:999px;
-  font-size:13px;font-weight:450;padding:7px 16px;cursor:pointer;
+  font-size:12px;font-weight:450;padding:6px 14px;cursor:pointer;
   color:var(--muted);transition:background .15s,color .15s,border-color .15s;
   white-space:nowrap;
 }
@@ -159,10 +159,10 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 .card{align-self:start}
 
 .day{
-  grid-column:1/-1;font-size:13px;font-weight:600;color:var(--muted);
+  grid-column:1/-1;font-size:12.5px;font-weight:600;color:var(--muted);
   padding:18px 0 6px;display:flex;align-items:baseline;gap:8px;
 }
-.day .n{font-size:12px;font-weight:400;color:var(--faint)}
+.day .n{font-size:11.5px;font-weight:400;color:var(--faint)}
 
 /* ---------- 横向卡片（左图右文） ---------- */
 .card{
@@ -184,30 +184,30 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 .ico img{width:100%;height:100%;object-fit:cover}
 .card-main{min-width:0;flex:1}
 .card-title{
-  font-size:15px;font-weight:600;letter-spacing:-.01em;line-height:1.35;
+  font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1.4;
   display:flex;align-items:center;gap:7px;margin:0 0 3px;
 }
 .card-title .t{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .card-sub{
-  color:var(--muted);font-size:12.5px;margin:0 0 6px;
+  color:var(--muted);font-size:12px;margin:0 0 5px;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   overflow:hidden;line-height:1.5;
   min-height:calc(1.5em * 2); /* 固定两行高度，卡片等齐 */
 }
-.price{color:var(--blue);font-weight:600;font-size:13.5px}
+.price{color:var(--blue);font-weight:600;font-size:12.5px}
 .card-foot{
   display:flex;align-items:center;gap:7px;flex-wrap:wrap;
-  font-size:12px;color:var(--faint);
+  font-size:11.5px;color:var(--faint);
 }
 .pill{
-  font-size:11.5px;padding:2px 9px;border-radius:6px;
+  font-size:11px;padding:2px 8px;border-radius:6px;
   background:var(--inset);color:var(--pill-fg);border:1px solid var(--card-line);
 }
 .pill.free{background:var(--green-bg);border-color:transparent;color:var(--green);font-weight:500}
 .pill.wip{background:rgba(245,166,35,.16);border-color:transparent;color:var(--amber);font-weight:500}
-.arrow{margin-left:auto;color:var(--faint);font-size:13px;flex-shrink:0}
+.arrow{margin-left:auto;color:var(--faint);font-size:12px;flex-shrink:0}
 
 @keyframes cardIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
@@ -225,24 +225,24 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
   .cat:hover{border-color:#bcc0c6;box-shadow:var(--shadow)}
   [data-theme="dark"] .cat:hover{border-color:#48484a}
 }
-.cat .ico{width:64px;height:48px;flex-basis:64px;border-radius:10px;font-size:22px}
-.cat-t{font-size:14.5px;font-weight:600}
-.cat-n{font-size:12px;color:var(--faint);margin-top:1px}
+.cat .ico{width:56px;height:42px;flex-basis:56px;border-radius:10px;font-size:20px}
+.cat-t{font-size:13.5px;font-weight:600}
+.cat-n{font-size:11.5px;color:var(--faint);margin-top:1px}
 
 /* ---------- 分组标题 ---------- */
 .sec{
   display:flex;align-items:baseline;gap:9px;
   padding:26px 0 10px;border-top:1px solid var(--line);margin-top:18px;
 }
-.sec h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
-.sec .n{font-size:12px;color:var(--faint)}
-.sec .more{margin-left:auto;font-size:12.5px;color:var(--blue-link)}
+.sec h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em}
+.sec .n{font-size:11.5px;color:var(--faint)}
+.sec .more{margin-left:auto;font-size:12px;color:var(--blue-link)}
 .sec .more:hover{text-decoration:underline}
 
 /* ---------- 详情页 ---------- */
 .detail{padding:32px 0 56px;max-width:820px}
 .back{
-  display:inline-flex;align-items:center;gap:6px;font-size:13px;
+  display:inline-flex;align-items:center;gap:6px;font-size:12.5px;
   color:var(--muted);margin-bottom:22px;
 }
 .back:hover{color:var(--blue-link)}
@@ -252,16 +252,16 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
   margin:0 0 6px;font-size:clamp(24px,3.4vw,32px);
   letter-spacing:-.025em;line-height:1.2;font-weight:700;
 }
-.detail-head .sub{color:var(--muted);font-size:14px;margin:0}
+.detail-head .sub{color:var(--muted);font-size:13px;margin:0}
 .detail .body{
-  white-space:pre-wrap;font-size:14.5px;line-height:1.75;color:var(--text);
+  white-space:pre-wrap;font-size:13.5px;line-height:1.8;color:var(--text);
   background:var(--card);border:1px solid var(--card-line);
   border-radius:16px;padding:20px 22px;margin-top:22px;
 }
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
 .btn{
   display:inline-flex;align-items:center;gap:7px;
-  padding:10px 20px;border-radius:10px;font-size:13.5px;font-weight:500;
+  padding:9px 18px;border-radius:10px;font-size:13px;font-weight:500;
   background:var(--blue);color:#fff;transition:.16s;border:1px solid transparent;
 }
 .btn:hover{filter:brightness(1.1)}
@@ -282,9 +282,9 @@ footer{
   display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;
 }
 .foot-wrap .l{max-width:40ch}
-.foot-t{font-size:14px;font-weight:600;margin-bottom:6px}
-.foot-d{font-size:12.5px;color:var(--muted);line-height:1.7}
-.foot-cols{display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px}
+.foot-t{font-size:13px;font-weight:600;margin-bottom:6px}
+.foot-d{font-size:12px;color:var(--muted);line-height:1.7}
+.foot-cols{display:flex;gap:22px;flex-wrap:wrap;font-size:12px}
 .foot-cols a{color:var(--blue-link)}
 .foot-cols a:hover{text-decoration:underline}
 .copyright{
@@ -300,19 +300,19 @@ footer{
 
 /* ---------- 移动端 ---------- */
 @media(max-width:760px){
-  .hd-title{font-size:17px}
+  .hd-title{font-size:16px}
   .hd-nav{display:none}
   .hd-actions{gap:8px}
-  .hd-theme button{padding:5px 9px;font-size:12px}
+  .hd-theme button{padding:5px 9px;font-size:11.5px}
   .grid,.grid.wide{grid-template-columns:1fr;gap:10px;padding:14px 0 32px}
   .card{padding:12px;border-radius:14px;gap:11px}
   .ico{width:88px;height:66px;flex-basis:88px;border-radius:11px;font-size:26px}
   .cat-row{grid-template-columns:1fr;gap:8px}
-  .search{height:44px;font-size:13.5px}
-  .chip{padding:8px 13px;font-size:12.5px}
+  .search{height:42px;font-size:13px}
+  .chip{padding:7px 12px;font-size:11.5px}
   .detail-head{flex-direction:row;gap:14px}
   .detail-head .ico{width:120px;height:90px;flex-basis:120px;border-radius:13px;font-size:32px}
-  .detail .body{padding:16px;font-size:14px}
+  .detail .body{padding:16px;font-size:13px}
   .arrow{display:none}
 }
 @media(max-width:420px){
@@ -324,7 +324,10 @@ footer{
 def page(title: str, desc: str, body: str, base: str = "",
          path: str = "", image: str = "") -> str:
     site_url = SITE.get("baseUrl", "").rstrip("/")
-    full = f"{site_url}/{path.lstrip('/')}" if site_url and path else ""
+    if site_url:
+        full = site_url + ("/" + path.lstrip("/") if path else "/")
+    else:
+        full = ""
     img = f"{site_url}/{image.lstrip('/')}" if site_url and image else ""
     canonical = f'<link rel="canonical" href="{e(full)}">' if full else ""
     ogurl = f'<meta property="og:url" content="{e(full)}">' if full else ""
@@ -465,7 +468,7 @@ def build_index(cats: list[dict], items: list[dict]) -> str:
         c["_n"] = len(by_cat[c["id"]])
 
     cat_row = "".join(
-        f'<a class="cat" href="c/{e(c["id"])}.html">{icon_html({"category": c["id"]})}'
+        f'<a class="cat" href="c/{e(c["id"])}">{icon_html({"category": c["id"]})}'
         f'<div><div class="cat-t">{e(c["name"])}</div>'
         f'<div class="cat-n">{len(by_cat[c["id"]])} 个 · {e(c.get("desc") or "")}</div></div></a>'
         for c in cats
@@ -473,7 +476,7 @@ def build_index(cats: list[dict], items: list[dict]) -> str:
 
     # 一次平铺全部项目（按日期降序），像 meetab 的 feed；分类导航交给 chip 筛
     all_sorted = sorted(items, key=lambda x: x.get("date") or "", reverse=True)
-    feed = "".join(card_html(i, f"p/{e(i['id'])}.html") for i in all_sorted)
+    feed = "".join(card_html(i, f"p/{e(i['id'])}") for i in all_sorted)
     days = len({i.get("date", "")[:7] for i in items})
 
     body = (
@@ -494,13 +497,13 @@ def build_index(cats: list[dict], items: list[dict]) -> str:
         + footer("", cats)
     )
     return page(f'{SITE["name"]} · {SITE["tagline"]}', SITE["tagline"], body,
-                path="index.html")
+                path="")
 
 
 def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
     for c in cats:
         c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
-    cards = "".join(card_html(i, f"../p/{e(i['id'])}.html", base="../") for i in items)
+    cards = "".join(card_html(i, f"../p/{e(i['id'])}", base="../") for i in items)
     empty = ('<p style="color:var(--faint);padding:8px 0 30px">这个分类还没东西。</p>'
              if not items else "")
     body = (
@@ -516,7 +519,7 @@ def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
         + footer("../", cats)
     )
     return page(f'{cat["name"]} · {SITE["name"]}', cat.get("desc") or "", body,
-                base="../", path=f"c/{cat['id']}.html")
+                base="../", path=f"c/{cat['id']}")
 
 
 def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
@@ -542,7 +545,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
     body = (
         header("../", cats)
         + f"""<div class="wrap"><div class="detail">
-<a class="back" href="../c/{e(cat["id"])}.html">← 返回{e(cat["name"])}</a>
+<a class="back" href="../c/{e(cat["id"])}">← 返回{e(cat["name"])}</a>
 <div class="detail-head">
 {icon_html(it, "../")}
 <div>
@@ -550,7 +553,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
 <p class="sub">{e(it.get("tags_line") or "")}</p>
 </div>
 </div>
-<p style="color:var(--muted);font-size:14.5px;margin:0">{e(it.get("desc") or "")}</p>
+<p style="color:var(--muted);font-size:13px;margin:0">{e(it.get("desc") or "")}</p>
 <div class="actions">{btn}{src}</div>
 {block}
 <div class="body">{e(it.get("detail") or "").strip()}</div>
@@ -559,7 +562,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
     )
     img = it.get("thumb", "")
     return page(f'{it["title"]} · {SITE["name"]}', it.get("desc") or "", body,
-                base="../", path=f"p/{it['id']}.html",
+                base="../", path=f"p/{it['id']}",
                 image=(img.rsplit(".", 1)[0] + ".webp") if img else "")
 
 
@@ -742,12 +745,13 @@ def main() -> None:
     # sitemap + robots（仅当 baseUrl 配了真域名）
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url and "example.com" not in site_url:
-        urls = (["index.html"] + [f"c/{c['id']}.html" for c in cats]
-                + [f"p/{i['id']}.html" for i in items])
+        urls = ([""] + [f"c/{c['id']}" for c in cats]
+                + [f"p/{i['id']}" for i in items])
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
         for u in urls:
-            sm.append(f"<url><loc>{site_url}/{u}</loc></url>")
+            loc = site_url + ("/" + u if u else "/")
+            sm.append(f"<url><loc>{loc}</loc></url>")
         sm.append("</urlset>")
         (DIST / "sitemap.xml").write_text(chr(10).join(sm), "utf-8")
         robots = ("User-agent: *" + chr(10) + "Allow: /" + chr(10)
@@ -779,7 +783,15 @@ def check_output() -> None:
             p = attr.split("#")[0].split("?")[0]
             if not p:
                 continue
-            if not (f.parent / p).resolve().exists():
+            target = (f.parent / p).resolve()
+            # 无后缀链接（线上行为）本地按 .html 或 /index.html 兜底
+            if not target.exists():
+                for cand in (target.with_suffix(".html"),
+                             target / "index.html"):
+                    if cand.exists():
+                        target = cand
+                        break
+            if not target.exists():
                 problems.append(f"{rel}: 断链 {attr}")
         if '<meta name="description"' not in txt:
             problems.append(f"{rel}: 缺 description")
