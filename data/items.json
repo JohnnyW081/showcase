@@ -1,0 +1,147 @@
+{
+  "$schema": "./items.schema.json",
+  "site": {
+    "name": "Johnny 的实验室",
+    "tagline": "做出来的东西，都在这里",
+    "author": "Johnny",
+    "baseUrl": "https://example.com",
+    "categories": [
+      {
+        "id": "game",
+        "name": "小游戏",
+        "layout": "grid",
+        "desc": "能玩的那种"
+      },
+      {
+        "id": "tool",
+        "name": "小工具",
+        "layout": "masonry",
+        "desc": "解决问题的东西"
+      },
+      {
+        "id": "create",
+        "name": "创作",
+        "layout": "masonry",
+        "desc": "写给 AI 的、写给人的"
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "puzzle-game",
+      "title": "拼图游戏",
+      "category": "game",
+      "type": "embed",
+      "status": "done",
+      "date": "2025-08-15",
+      "desc": "单文件拼图游戏。原图和下载按钮只在拼完之后才放开，防止玩家照图作弊。",
+      "detail": "拼图游戏。48KB 单文件实现，无依赖无框架。\n\n设计取舍：玩家如果一开始就能看到原图，拼图就退化成「对照抄」，乐趣全无。所以原图、下载都锁在完成之后。",
+      "tags": [
+        "canvas",
+        "vanilla",
+        "单文件"
+      ],
+      "accent": "#7c5cff",
+      "thumb": "thumbs/puzzle-game.png",
+      "entry": {
+        "kind": "link",
+        "src": "#",
+        "label": "开始拼图"
+      },
+      "repo": "https://github.com/JohnnyW081/puzzle-game",
+      "live": "https://johnnyw081.github.io/puzzle-game/"
+    },
+    {
+      "id": "fish",
+      "title": "钓拉么 DiaoLaMe",
+      "category": "tool",
+      "type": "external",
+      "status": "done",
+      "date": "2025-11-20",
+      "desc": "钓鱼助手。用 Open-Meteo Marine 的海表温度（SST）推水温，配上暗夜极光主题界面。",
+      "detail": "钓鱼的人真正关心的是水温——水温决定鱼在哪个水层、开不开口。\n\n但绝大多数钓鱼 App 用的是气温。这里改用 Open-Meteo Marine API 拿真实海表温度（SST）作为水温数据源，误差比气温小一个量级。\n\n界面走暗夜极光风格：科技网格 + 霓虹配色，夜间出钓不刺眼。",
+      "tags": [
+        "Open-Meteo",
+        "SST",
+        "钓鱼"
+      ],
+      "accent": "#22b8cf",
+      "thumb": "thumbs/fish.png",
+      "entry": {
+        "kind": "link",
+        "label": "打开应用"
+      },
+      "repo": "https://github.com/JohnnyW081/fish",
+      "live": "https://johnnyw081.github.io/fish/"
+    },
+    {
+      "id": "image-downloader",
+      "title": "网页图片下载器",
+      "category": "tool",
+      "type": "external",
+      "status": "done",
+      "date": "2025-09-08",
+      "desc": "抓取网页里的所有图片，按 JPG/PNG/WEBP/GIF 分类一键全选，批量下载。",
+      "detail": "做的过程中踩到三个坑：\n\n1. CORS——浏览器不允许跨域读图，所以配了 Vercel serverless 代理\n2. 小图污染——图标、分隔线全被算进去，改成实际尺寸探测，小于 200px 的剔除\n3. GIF 动图——在发现阶段就排除，否则下载一堆表情包\n\n最后加了按格式全选，一次勾完一类。",
+      "tags": [
+        "Vercel",
+        "serverless",
+        "CORS"
+      ],
+      "accent": "#f76707",
+      "thumb": "thumbs/image-downloader.png",
+      "entry": {
+        "kind": "link",
+        "label": "打开工具"
+      },
+      "repo": "https://github.com/JohnnyW081/image-downloader",
+      "live": "https://johnnyw081.github.io/image-downloader/"
+    },
+    {
+      "id": "agnes-worker",
+      "title": "Agnes 创作器",
+      "category": "create",
+      "type": "external",
+      "status": "done",
+      "date": "2025-10-30",
+      "desc": "静态版 AI 创作台。支持本地上传、多图关键帧。",
+      "detail": "把创作流程从「命令行敲提示词」搬到浏览器里。\n\n静态版意味着不需要后端：所有状态在本地，图片本地上传，不上传到第三方。多图关键帧用于控制镜头连续性。",
+      "tags": [
+        "AI",
+        "静态站",
+        "创作台"
+      ],
+      "accent": "#e8590c",
+      "thumb": "thumbs/agnes-worker.png",
+      "entry": {
+        "kind": "link",
+        "label": "打开创作器"
+      },
+      "repo": "https://github.com/JohnnyW081/agnes-worker",
+      "live": "https://johnnyw081.github.io/agnes-worker/"
+    },
+    {
+      "id": "siwa",
+      "title": "JAI 穿搭演示",
+      "category": "create",
+      "type": "external",
+      "status": "wip",
+      "date": "2025-12-01",
+      "desc": "3D 腿部驱动 + 衣橱场景的穿搭演示。移动端底栏做过两轮网格重排。",
+      "detail": "3D 渲染 + 服装贴合，移动端为主。\n\n界面部分返工过两次：底栏原来一排 8 个图标，移动端全被挤出屏幕，改成两行网格；再后来把「泼水」「视角」拆成独立格子，视觉才协调。",
+      "tags": [
+        "3D",
+        "移动端",
+        "小游戏"
+      ],
+      "accent": "#d6336c",
+      "thumb": "thumbs/siwa.png",
+      "entry": {
+        "kind": "link",
+        "label": "打开演示"
+      },
+      "repo": "https://github.com/JohnnyW081/JAI-siwa",
+      "live": "https://johnnyw081.github.io/JAI-siwa/"
+    }
+  ]
+}

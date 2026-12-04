@@ -1,0 +1,796 @@
+#!/usr/bin/env python3
+"""把 data/items.json 构建成静态站到 dist/。
+
+视觉语言对齐 app.meetab.cn（苹果系统风格）：
+- 字体栈走 -apple-system / BlinkMacSystemFont 一线
+- 深色底 #000 + 卡片 #1c1c1e + 系统蓝 #0a84ff
+- 横向卡片：左方图标 + 右文字，容器 1600px
+- 搜索框 + chips 筛选 + 加载更多
+
+首屏 DOM 直出（不是客户端渲染），保证 crawler 能读到内容。
+用法：python build.py
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+from datetime import date
+from html import escape
+from pathlib import Path
+
+# Windows 控制台默认 GBK，直接 print 中文/emoji 会炸
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).parent
+DATA = ROOT / "data" / "items.json"
+DIST = ROOT / "dist"
+
+
+def e(s: object) -> str:
+    """HTML 转义。所有动态内容都过这里，避免 XSS。"""
+    return escape(str(s or ""), quote=True)
+
+
+def slug_ok(s: str) -> bool:
+    return bool(s) and all(c.isalnum() or c in "-_" for c in s)
+
+
+def human_date(iso: str) -> str:
+    try:
+        return date.fromisoformat(iso).strftime("%Y年%m月%d日")
+    except Exception:
+        return iso
+
+
+BASE_CSS = r"""
+/* ---------- 设计令牌 ---------- */
+:root{
+  color-scheme: light;
+  --bg:#f5f5f7; --card:#ffffff; --line:#d2d2d7; --card-line:#e3e3e6;
+  --text:#1d1d1f; --muted:#6e6e73; --faint:#86868b;
+  --blue:#0071e3; --blue-link:#0066cc; --green:#1a7f37;
+  --green-bg:#e8f9ee; --amber:#f5a623;
+  --surface:#ffffff; --inset:#f0f0f2; --pill-fg:#424245;
+  --on-solid:#ffffff; --hi:rgba(255,255,255,.85);
+  --danger-bg:#fff5f5; --danger-line:#e8c4c4; --danger-fg:#c0392b;
+  --shadow:0 2px 10px rgba(0,0,0,.05);
+  --container:1600px;
+}
+[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#000000; --card:#1c1c1e; --line:#38383a; --card-line:#2c2c2e;
+  --text:#f5f5f7; --muted:#a1a1a6; --faint:#8e8e93;
+  --blue:#0a84ff; --blue-link:#4ea1ff; --green:#30d158;
+  --green-bg:rgba(48,209,88,.16); --amber:#ffd60a;
+  --surface:#1c1c1e; --inset:#2c2c2e; --pill-fg:#e5e5ea;
+  --on-solid:#1d1d1f; --hi:rgba(255,255,255,.13);
+  --danger-bg:rgba(255,69,58,.12); --danger-line:rgba(255,69,58,.42);
+  --danger-fg:#ff6961;
+  --shadow:0 2px 10px rgba(0,0,0,.4);
+}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro SC","SF Pro Text",
+              "PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  font-size:14px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  transition:background .2s,color .2s;
+}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font-family:inherit}
+
+.wrap{
+  width:100%;max-width:var(--container);margin:0 auto;
+  padding:0 clamp(20px,2.2vw,40px);
+}
+
+/* ---------- 顶栏 ---------- */
+header{
+  background:var(--surface);border-bottom:1px solid var(--line);
+  padding:14px 0;position:sticky;top:0;z-index:20;
+}
+header .wrap{position:relative;display:flex;align-items:center;gap:16px}
+.hd-left{min-width:0}
+.hd-title{font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
+.hd-sub{
+  color:var(--muted);font-size:12px;margin-top:4px;
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+}
+.live{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:#34c759;display:inline-block}
+.hd-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+.hd-theme{
+  display:flex;align-items:center;gap:2px;padding:3px;
+  border:1px solid var(--line);border-radius:11px;background:var(--surface);
+}
+.hd-theme button{
+  border:0;background:transparent;color:var(--muted);cursor:pointer;
+  font-size:12.5px;padding:6px 11px;border-radius:8px;transition:.15s;
+}
+.hd-theme button.active{background:var(--inset);color:var(--text);font-weight:500}
+.hd-nav{
+  display:flex;align-items:center;gap:6px;padding:3px;
+  border:1px solid var(--line);border-radius:11px;background:var(--surface);
+}
+.hd-nav a{
+  font-size:13px;font-weight:500;color:var(--muted);
+  padding:7px 14px;border-radius:8px;transition:.15s;white-space:nowrap;
+}
+.hd-nav a:hover{color:var(--text);background:var(--inset)}
+.hd-nav a[aria-current="page"]{background:var(--text);color:var(--on-solid)}
+
+/* ---------- 筛选区 ---------- */
+.controls{padding:18px 0 6px;display:flex;flex-direction:column;gap:14px}
+.search{
+  width:100%;height:48px;border:1px solid var(--line);border-radius:12px;
+  padding:0 14px;font-size:14px;background:var(--card);color:var(--text);
+  font-family:inherit;outline:none;transition:border-color .18s;
+}
+.search::placeholder{color:var(--faint)}
+.search:focus{border-color:var(--blue)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.label{font-size:13px;color:var(--faint);width:32px;flex-shrink:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  border:1px solid var(--line);background:var(--card);border-radius:999px;
+  font-size:13px;font-weight:450;padding:7px 16px;cursor:pointer;
+  color:var(--muted);transition:background .15s,color .15s,border-color .15s;
+  white-space:nowrap;
+}
+.chip:hover{color:var(--text)}
+.chip.active{
+  background:var(--text);color:var(--on-solid);
+  border-color:var(--text);font-weight:500;
+}
+
+/* ---------- 内容网格 ---------- */
+.grid{
+  display:grid;gap:14px;padding:20px 0 40px;
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  align-items:start;
+}
+.grid.wide{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
+.card{align-self:start}
+
+.day{
+  grid-column:1/-1;font-size:13px;font-weight:600;color:var(--muted);
+  padding:18px 0 6px;display:flex;align-items:baseline;gap:8px;
+}
+.day .n{font-size:12px;font-weight:400;color:var(--faint)}
+
+/* ---------- 横向卡片（左图右文） ---------- */
+.card{
+  background:var(--card);border:1px solid var(--card-line);border-radius:18px;
+  padding:16px;display:flex;gap:14px;align-items:center;min-width:0;
+  transition:border-color .15s,box-shadow .15s;
+  color:var(--text);animation:cardIn .32s ease both;
+}
+@media(hover:hover){
+  .card:hover{border-color:#bcc0c6;box-shadow:var(--shadow)}
+  [data-theme="dark"] .card:hover{border-color:#48484a}
+}
+.ico{
+  width:112px;height:84px;flex:0 0 112px;border-radius:13px;
+  overflow:hidden;display:grid;place-items:center;font-size:30px;
+  background:var(--inset);border:1px solid var(--card-line);
+  box-shadow:inset 0 0 0 .5px rgba(0,0,0,.04);
+}
+.ico img{width:100%;height:100%;object-fit:cover}
+.card-main{min-width:0;flex:1}
+.card-title{
+  font-size:15px;font-weight:600;letter-spacing:-.01em;line-height:1.35;
+  display:flex;align-items:center;gap:7px;margin:0 0 3px;
+}
+.card-title .t{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.card-sub{
+  color:var(--muted);font-size:12.5px;margin:0 0 6px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;line-height:1.5;
+  min-height:calc(1.5em * 2); /* 固定两行高度，卡片等齐 */
+}
+.price{color:var(--blue);font-weight:600;font-size:13.5px}
+.card-foot{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  font-size:12px;color:var(--faint);
+}
+.pill{
+  font-size:11.5px;padding:2px 9px;border-radius:6px;
+  background:var(--inset);color:var(--pill-fg);border:1px solid var(--card-line);
+}
+.pill.free{background:var(--green-bg);border-color:transparent;color:var(--green);font-weight:500}
+.pill.wip{background:rgba(245,166,35,.16);border-color:transparent;color:var(--amber);font-weight:500}
+.arrow{margin-left:auto;color:var(--faint);font-size:13px;flex-shrink:0}
+
+@keyframes cardIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- 分类入口（首页） ---------- */
+.cat-row{
+  display:grid;gap:12px;padding:16px 0 4px;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+}
+.cat{
+  background:var(--card);border:1px solid var(--card-line);border-radius:16px;
+  padding:14px 16px;display:flex;align-items:center;gap:12px;
+  transition:border-color .15s,box-shadow .15s;
+}
+@media(hover:hover){
+  .cat:hover{border-color:#bcc0c6;box-shadow:var(--shadow)}
+  [data-theme="dark"] .cat:hover{border-color:#48484a}
+}
+.cat .ico{width:64px;height:48px;flex-basis:64px;border-radius:10px;font-size:22px}
+.cat-t{font-size:14.5px;font-weight:600}
+.cat-n{font-size:12px;color:var(--faint);margin-top:1px}
+
+/* ---------- 分组标题 ---------- */
+.sec{
+  display:flex;align-items:baseline;gap:9px;
+  padding:26px 0 10px;border-top:1px solid var(--line);margin-top:18px;
+}
+.sec h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.sec .n{font-size:12px;color:var(--faint)}
+.sec .more{margin-left:auto;font-size:12.5px;color:var(--blue-link)}
+.sec .more:hover{text-decoration:underline}
+
+/* ---------- 详情页 ---------- */
+.detail{padding:32px 0 56px;max-width:820px}
+.back{
+  display:inline-flex;align-items:center;gap:6px;font-size:13px;
+  color:var(--muted);margin-bottom:22px;
+}
+.back:hover{color:var(--blue-link)}
+.detail-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px}
+.detail-head .ico{width:200px;height:150px;flex-basis:200px;border-radius:16px;font-size:44px}
+.detail-head h1{
+  margin:0 0 6px;font-size:clamp(24px,3.4vw,32px);
+  letter-spacing:-.025em;line-height:1.2;font-weight:700;
+}
+.detail-head .sub{color:var(--muted);font-size:14px;margin:0}
+.detail .body{
+  white-space:pre-wrap;font-size:14.5px;line-height:1.75;color:var(--text);
+  background:var(--card);border:1px solid var(--card-line);
+  border-radius:16px;padding:20px 22px;margin-top:22px;
+}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:10px 20px;border-radius:10px;font-size:13.5px;font-weight:500;
+  background:var(--blue);color:#fff;transition:.16s;border:1px solid transparent;
+}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:var(--card);border-color:var(--line);color:var(--text)}
+.btn.ghost:hover{background:var(--inset);filter:none}
+.frame{
+  width:100%;aspect-ratio:16/10;border:1px solid var(--card-line);
+  border-radius:16px;background:var(--inset);display:block;margin-top:20px;
+}
+
+/* ---------- 页脚 ---------- */
+footer{
+  border-top:1px solid var(--line);margin-top:20px;background:var(--surface);
+}
+.foot-wrap{
+  width:100%;max-width:var(--container);margin:0 auto;
+  padding:26px clamp(20px,2.2vw,40px) 30px;
+  display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;
+}
+.foot-wrap .l{max-width:40ch}
+.foot-t{font-size:14px;font-weight:600;margin-bottom:6px}
+.foot-d{font-size:12.5px;color:var(--muted);line-height:1.7}
+.foot-cols{display:flex;gap:22px;flex-wrap:wrap;font-size:12.5px}
+.foot-cols a{color:var(--blue-link)}
+.foot-cols a:hover{text-decoration:underline}
+.copyright{
+  width:100%;max-width:var(--container);margin:0 auto;
+  padding:0 clamp(20px,2.2vw,40px) 26px;
+  font-size:12px;color:var(--faint);
+  border-top:1px solid var(--line);padding-top:16px;
+}
+
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+
+/* ---------- 移动端 ---------- */
+@media(max-width:760px){
+  .hd-title{font-size:17px}
+  .hd-nav{display:none}
+  .hd-actions{gap:8px}
+  .hd-theme button{padding:5px 9px;font-size:12px}
+  .grid,.grid.wide{grid-template-columns:1fr;gap:10px;padding:14px 0 32px}
+  .card{padding:12px;border-radius:14px;gap:11px}
+  .ico{width:88px;height:66px;flex-basis:88px;border-radius:11px;font-size:26px}
+  .cat-row{grid-template-columns:1fr;gap:8px}
+  .search{height:44px;font-size:13.5px}
+  .chip{padding:8px 13px;font-size:12.5px}
+  .detail-head{flex-direction:row;gap:14px}
+  .detail-head .ico{width:120px;height:90px;flex-basis:120px;border-radius:13px;font-size:32px}
+  .detail .body{padding:16px;font-size:14px}
+  .arrow{display:none}
+}
+@media(max-width:420px){
+  .ico{width:76px;height:57px;flex-basis:76px}
+}
+"""
+
+
+def page(title: str, desc: str, body: str, base: str = "",
+         path: str = "", image: str = "") -> str:
+    site_url = SITE.get("baseUrl", "").rstrip("/")
+    full = f"{site_url}/{path.lstrip('/')}" if site_url and path else ""
+    img = f"{site_url}/{image.lstrip('/')}" if site_url and image else ""
+    canonical = f'<link rel="canonical" href="{e(full)}">' if full else ""
+    ogurl = f'<meta property="og:url" content="{e(full)}">' if full else ""
+    ogimg = (f'<meta property="og:image" content="{e(img)}">'
+             f'<meta name="twitter:image" content="{e(img)}">') if img else ""
+    return f"""<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
+{canonical}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+{ogurl}
+{ogimg}
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:site_name" content="{e(SITE["name"])}">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="{base}assets/site.css">
+<script>
+// 主题在解析前就定好，避免闪白
+(function(){{
+  try{{
+    var t=localStorage.getItem('theme');
+    if(!t) t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+    document.documentElement.dataset.theme=t;
+  }}catch(err){{}}
+}})();
+</script>
+</head>
+<body>
+{body}
+<script src="{base}assets/site.js" defer></script>
+</body>
+</html>"""
+
+
+def header(base: str, cats: list[dict], current: str = "", sub_total: int = 0) -> str:
+    nav = "".join(
+        f'<a href="{base}index.html#{e(c["id"])}"'
+        f'{" aria-current=\"page\"" if c["id"] == current else ""}>{e(c["name"])}</a>'
+        for c in cats
+    )
+    total = sum(c.get("_n", 0) for c in cats)
+    return f"""<header><div class="wrap">
+<div class="hd-left">
+<div class="hd-title">{e(SITE["name"])}</div>
+<div class="hd-sub">由 build.py 生成<span>·</span>
+<span class="live"><i class="dot"></i>{sub_total or total} 个项目在架</span></div>
+</div>
+<div class="hd-actions">
+<nav class="hd-nav">{nav}</nav>
+<div class="hd-theme">
+<button data-th="dark" class="active">深色</button>
+<button data-th="light">浅色</button>
+</div>
+</div>
+</div></header>"""
+
+
+def thumb_version(rel: str) -> str:
+    """用源图的修改时间当版本号，图换了 URL 就换，缓存自然失效。"""
+    src = DATA.parent / rel
+    return str(int(src.stat().st_mtime)) if src.exists() else ""
+
+
+def icon_html(it: dict, base: str = "") -> str:
+    if it.get("thumb"):
+        # thumb 存 png 路径，构建时压成同名 webp。
+        # 带 mtime 版本号：重抓图后 URL 变化，避免浏览器拿旧缓存显示破图。
+        webp = it["thumb"].rsplit(".", 1)[0] + ".webp"
+        ver = thumb_version(it["thumb"])
+        q = f"?v={ver}" if ver else ""
+        return (f'<div class="ico"><img src="{base}{e(webp)}{q}" '
+                f'alt="{e(it.get("title", ""))}" '
+                f'loading="lazy" decoding="async"></div>')
+    glyph = {"game": "🎮", "tool": "🛠", "create": "🎨"}.get(it.get("category", ""), "◆")
+    return f'<div class="ico">{glyph}</div>'
+
+
+def card_html(it: dict, href: str, base: str = "") -> str:
+    wip = '<span class="pill wip">进行中</span>' if it.get("status") == "wip" else ""
+    pills = ""
+    if it.get("status") != "wip" and it.get("kind_pill"):
+        pills += f'<span class="pill free">{e(it["kind_pill"])}</span>'
+    return f"""<a class="card" href="{href}" data-cat="{e(it["category"])}">
+{icon_html(it, base)}
+<div class="card-main">
+<div class="card-title"><span class="t">{e(it["title"])}</span>{wip}</div>
+<p class="card-sub">{e(it.get("tags_line") or it.get("desc") or "")}</p>
+<div class="card-foot">
+{pills}
+<span>{e(human_date(it.get("date", "")))}</span>
+</div>
+</div>
+<span class="arrow">详情 →</span>
+</a>"""
+
+
+def footer(base: str, cats: list[dict]) -> str:
+    links = "".join(
+        f'<a href="{base}index.html#{e(c["id"])}">{e(c["name"])}</a>' for c in cats
+    )
+    return f"""<footer>
+<div class="foot-wrap">
+<div class="l">
+<div class="foot-t">{e(SITE["name"])}</div>
+<div class="foot-d">{e(SITE["tagline"])}。</div>
+</div>
+<div class="foot-cols">{links}</div>
+</div>
+<div class="copyright">© {date.today().year} {e(SITE["author"])} · 静态站，用 build.py 生成</div>
+</footer>"""
+
+
+# ---------- 页面 ----------
+
+def decorate(items: list[dict], cats: list[dict]) -> None:
+    """给条目补展示用字段。"""
+    for it in items:
+        tags = it.get("tags") or []
+        cat = next((c for c in cats if c["id"] == it["category"]), {})
+        head = cat.get("name", "")
+        it["tags_line"] = " · ".join([head] + tags) if tags else head
+        if it.get("status") == "wip":
+            it["kind_pill"] = ""
+        else:
+            it["kind_pill"] = {"embed": "可试玩", "external": "可体验"}.get(
+                it.get("type", ""), "")
+
+
+def build_index(cats: list[dict], items: list[dict]) -> str:
+    by_cat = {c["id"]: [i for i in items if i["category"] == c["id"]] for c in cats}
+    for c in cats:
+        c["_n"] = len(by_cat[c["id"]])
+
+    cat_row = "".join(
+        f'<a class="cat" href="c/{e(c["id"])}.html">{icon_html({"category": c["id"]})}'
+        f'<div><div class="cat-t">{e(c["name"])}</div>'
+        f'<div class="cat-n">{len(by_cat[c["id"]])} 个 · {e(c.get("desc") or "")}</div></div></a>'
+        for c in cats
+    )
+
+    # 一次平铺全部项目（按日期降序），像 meetab 的 feed；分类导航交给 chip 筛
+    all_sorted = sorted(items, key=lambda x: x.get("date") or "", reverse=True)
+    feed = "".join(card_html(i, f"p/{e(i['id'])}.html") for i in all_sorted)
+    days = len({i.get("date", "")[:7] for i in items})
+
+    body = (
+        header("", cats, sub_total=len(items))
+        + f"""<div class="wrap">
+<section class="controls">
+<input class="search" id="q" type="search" placeholder="搜索项目名称 / 标签">
+<div class="row"><span class="label">分类</span>
+<div class="chips" id="filter">
+<button class="chip active" data-cat="all">全部</button>
+{"".join(f'<button class="chip" data-cat="{e(c["id"])}">{e(c["name"])}</button>' for c in cats)}
+</div></div>
+</section>
+<div class="cat-row">{cat_row}</div>
+<div class="sec"><h2>全部项目</h2><span class="n">{len(items)} 个 · 跳 {days} 个月</span></div>
+<div class="grid wide" id="feed">{feed}</div>
+</div>"""
+        + footer("", cats)
+    )
+    return page(f'{SITE["name"]} · {SITE["tagline"]}', SITE["tagline"], body,
+                path="index.html")
+
+
+def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
+    for c in cats:
+        c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
+    cards = "".join(card_html(i, f"../p/{e(i['id'])}.html", base="../") for i in items)
+    empty = ('<p style="color:var(--faint);padding:8px 0 30px">这个分类还没东西。</p>'
+             if not items else "")
+    body = (
+        header("../", cats, current=cat["id"])
+        + f"""<div class="wrap">
+<section class="controls">
+<input class="search" id="q" type="search" placeholder="在{e(cat["name"])}里搜索">
+</section>
+<div class="sec"><h2>{e(cat["name"])}</h2>
+<span class="n">{len(items)} 个 · {e(cat.get("desc") or "")}</span></div>
+<div class="grid wide">{cards}</div>{empty}
+</div>"""
+        + footer("../", cats)
+    )
+    return page(f'{cat["name"]} · {SITE["name"]}', cat.get("desc") or "", body,
+                base="../", path=f"c/{cat['id']}.html")
+
+
+def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
+    for c in cats:
+        c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
+    entry = it.get("entry") or {}
+    kind, label = entry.get("kind"), entry.get("label") or "打开"
+
+    block, btn = "", ""
+    if kind == "iframe" and entry.get("src") and entry["src"] != "#":
+        block = (f'<iframe class="frame" src="{e(entry["src"])}" '
+                 f'title="{e(it["title"])}" loading="lazy"></iframe>')
+    elif it.get("repo"):
+        btn = (f'<a class="btn" href="{e(it["repo"])}" target="_blank" '
+               f'rel="noopener">{e(label)}</a>')
+    else:
+        btn = '<span class="btn ghost">入口待配置</span>'
+
+    src = (f'<a class="btn ghost" href="{e(it["repo"])}" target="_blank" '
+           f'rel="noopener">看源码</a>') if it.get("repo") else ""
+    wip = '<span class="pill wip">进行中</span>' if it.get("status") == "wip" else ""
+
+    body = (
+        header("../", cats)
+        + f"""<div class="wrap"><div class="detail">
+<a class="back" href="../c/{e(cat["id"])}.html">← 返回{e(cat["name"])}</a>
+<div class="detail-head">
+{icon_html(it, "../")}
+<div>
+<h1>{e(it["title"])} {wip}</h1>
+<p class="sub">{e(it.get("tags_line") or "")}</p>
+</div>
+</div>
+<p style="color:var(--muted);font-size:14.5px;margin:0">{e(it.get("desc") or "")}</p>
+<div class="actions">{btn}{src}</div>
+{block}
+<div class="body">{e(it.get("detail") or "").strip()}</div>
+</div></div>"""
+        + footer("../", cats)
+    )
+    img = it.get("thumb", "")
+    return page(f'{it["title"]} · {SITE["name"]}', it.get("desc") or "", body,
+                base="../", path=f"p/{it['id']}.html",
+                image=(img.rsplit(".", 1)[0] + ".webp") if img else "")
+
+
+def write_deploy_files() -> None:
+    (ROOT / "netlify.toml").write_text(
+        '[build]\n  publish = "dist"\n  command = "python build.py"\n', "utf-8")
+    (ROOT / ".gitignore").write_text(
+        "dist/\npreview-*.png\nref-*.png\n__pycache__/\n.env\n", "utf-8")
+
+
+def write_readme(items: list[dict], cats: list[dict]) -> None:
+    (ROOT / "README.md").write_text(
+        f"""# 作品橱窗站
+
+静态站，零依赖。数据在 `data/items.json`，跑 `python build.py` 生成 `dist/`。
+
+视觉参考 app.meetab.cn：苹果系统风格、深色底、横向卡片、chips 筛选。
+
+## 本地预览
+
+```bash
+python build.py
+cd dist && python -m http.server 8099
+```
+
+## 部署到 Cloudflare Pages
+
+1. 推到 GitHub
+2. Cloudflare Pages → Connect to Git
+3. Build command: `python build.py`
+4. Build output directory: `dist`
+
+免备案，免费额度每月 500 次构建。
+
+## 加项目
+
+编辑 `data/items.json` 的 `items`，追加一条：
+
+```json
+{{
+  "id": "my-thing",
+  "title": "名字",
+  "category": "tool",
+  "type": "external",
+  "status": "done",
+  "date": "2026-01-01",
+  "desc": "一句话简介",
+  "detail": "详情正文，\\\\n 换行",
+  "tags": ["标签1", "标签2"],
+  "thumb": null,
+  "entry": {{ "kind": "link", "label": "打开应用" }},
+  "repo": "https://github.com/..."
+}}
+```
+
+- `id` 只允许字母数字和 `-_`（用作文件名）
+- `category` 必须是 `site.categories` 里已有的 id
+- `type`：`embed` 走 iframe 内嵌，`external` 走跳转
+- `status`：`done` / `wip`（后者显示「进行中」黄标）
+- `thumb`：`null` 用分类图形占位；填 `thumbs/x.png` 会覆盖
+
+当前 {len(items)} 个项目 / {len(cats)} 个分类。
+""", "utf-8")
+
+
+JS = r"""
+// 主题切换
+document.querySelectorAll('.hd-theme button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var t = b.dataset.th;
+    document.documentElement.dataset.theme = t;
+    document.querySelectorAll('.hd-theme button').forEach(function (x) {
+      x.classList.toggle('active', x === b);
+    });
+    try { localStorage.setItem('theme', t); } catch (e) {}
+  });
+});
+
+// 首页：分类 chip 过滤 + 搜索（按卡片的 data-cat）
+(function () {
+  var q = document.getElementById('q');
+  var filter = document.getElementById('filter');
+  if (!q) return;
+  var active = 'all';
+
+  function apply() {
+    var kw = (q.value || '').trim().toLowerCase();
+    document.querySelectorAll('#feed .card').forEach(function (card) {
+      var txt = (card.textContent || '').toLowerCase();
+      var hitKw = !kw || txt.indexOf(kw) !== -1;
+      var hitCat = active === 'all' || card.dataset.cat === active;
+      card.style.display = (hitKw && hitCat) ? '' : 'none';
+    });
+  }
+
+  if (filter) {
+    filter.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.chip');
+      if (!b) return;
+      filter.querySelectorAll('.chip').forEach(function (x) {
+        x.classList.toggle('active', x === b);
+      });
+      active = b.dataset.cat;
+      apply();
+    });
+  }
+  q.addEventListener('input', apply);
+})();
+
+// 分类页/详情页：搜索过滤
+(function () {
+  var q = document.getElementById('q');
+  if (!q || document.getElementById('filter')) return;
+  q.addEventListener('input', function () {
+    var kw = (q.value || '').trim().toLowerCase();
+    document.querySelectorAll('.card').forEach(function (card) {
+      var txt = (card.textContent || '').toLowerCase();
+      card.style.display = (!kw || txt.indexOf(kw) !== -1) ? '' : 'none';
+    });
+  });
+})();
+"""
+
+
+SITE: dict = {}
+items_all: list[dict] = []
+
+
+def main() -> None:
+    global items_all
+    if not DATA.exists():
+        raise SystemExit(f"缺少数据文件：{DATA}")
+
+    payload = json.loads(DATA.read_text("utf-8"))
+    SITE.update(payload["site"])
+    cats = SITE["categories"]
+    items = payload["items"]
+    items_all = items
+
+    cat_ids = {c["id"] for c in cats}
+    seen: set[str] = set()
+    for it in items:
+        iid = it.get("id", "")
+        if not slug_ok(iid):
+            raise SystemExit(f"非法 id（只允许字母数字 -_）：{iid!r}")
+        if iid in seen:
+            raise SystemExit(f"id 重复：{iid}")
+        seen.add(iid)
+        if it.get("category") not in cat_ids:
+            raise SystemExit(f"{iid} 的分类不存在：{it.get('category')!r}")
+    for c in cats:
+        if not slug_ok(c["id"]):
+            raise SystemExit(f"非法分类 id：{c['id']!r}")
+
+    decorate(items, cats)
+
+    for sub in ("p", "c", "assets", "data"):
+        (DIST / sub).mkdir(parents=True, exist_ok=True)
+
+    (DIST / "assets" / "site.css").write_text(BASE_CSS, "utf-8")
+    (DIST / "assets" / "site.js").write_text(JS, "utf-8")
+    shutil.copy2(DATA, DIST / "data" / "items.json")
+
+    # 缩略图：只输出压缩后的 webp，不拷原图（原图几 MB，纯浪费带宽）
+    import optimize_thumbs
+    n = optimize_thumbs.optimize()
+    if n:
+        print(f"   缩略图：{n} 张已压成 webp")
+
+    (DIST / "index.html").write_text(build_index(cats, items), "utf-8")
+    for c in cats:
+        its = [i for i in items if i["category"] == c["id"]]
+        (DIST / "c" / f"{c['id']}.html").write_text(
+            build_category(c, cats, its), "utf-8")
+    cat_map = {c["id"]: c for c in cats}
+    for it in items:
+        (DIST / "p" / f"{it['id']}.html").write_text(
+            build_detail(it, cat_map[it["category"]], cats), "utf-8")
+
+    # sitemap + robots（仅当 baseUrl 配了真域名）
+    site_url = SITE.get("baseUrl", "").rstrip("/")
+    if site_url and "example.com" not in site_url:
+        urls = (["index.html"] + [f"c/{c['id']}.html" for c in cats]
+                + [f"p/{i['id']}.html" for i in items])
+        sm = ['<?xml version="1.0" encoding="UTF-8"?>',
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+        for u in urls:
+            sm.append(f"<url><loc>{site_url}/{u}</loc></url>")
+        sm.append("</urlset>")
+        (DIST / "sitemap.xml").write_text(chr(10).join(sm), "utf-8")
+        robots = ("User-agent: *" + chr(10) + "Allow: /" + chr(10)
+                  + f"Sitemap: {site_url}/sitemap.xml" + chr(10))
+        (DIST / "robots.txt").write_text(robots, "utf-8")
+        print(f"   sitemap.xml + robots.txt（{len(urls)} 条）")
+    else:
+        print("   [跳过] sitemap —— baseUrl 还没配真域名")
+
+    print(f"[OK] 构建完成 -> {DIST}")
+    print(f"   页面：1 首页 + {len(cats)} 分类 + {len(items)} 详情 = {1 + len(cats) + len(items)}")
+    check_output()
+    print(f"   预览：cd {DIST} && python -m http.server 8099")
+    write_deploy_files()
+    write_readme(items, cats)
+
+
+def check_output() -> None:
+    """构建后自检：资源路径、内部链接、SEO 标签。这层以前靠手滑漏过两次。"""
+    import re
+
+    problems: list[str] = []
+    for f in DIST.rglob("*.html"):
+        txt = f.read_text("utf-8")
+        rel = f.relative_to(DIST)
+        for attr in re.findall(r'(?:href|src)="([^"]+)"', txt):
+            if attr.startswith(("http", "#", "data:", "mailto:")):
+                continue
+            p = attr.split("#")[0].split("?")[0]
+            if not p:
+                continue
+            if not (f.parent / p).resolve().exists():
+                problems.append(f"{rel}: 断链 {attr}")
+        if '<meta name="description"' not in txt:
+            problems.append(f"{rel}: 缺 description")
+
+    if problems:
+        print(f"[FAIL] 自检发现 {len(problems)} 个问题：")
+        for p in problems[:15]:
+            print("   -", p)
+        raise SystemExit(1)
+    print("   自检：链接/资源/SEO 全部通过")
+
+
+if __name__ == "__main__":
+    main()
