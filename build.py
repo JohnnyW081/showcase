@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import urllib.parse
 from datetime import date
 from html import escape
 from pathlib import Path
@@ -26,6 +27,7 @@ if hasattr(sys.stdout, "reconfigure"):
 ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "items.json"
 ARTICLES = ROOT / "data" / "articles.json"
+TAGMAP = ROOT / "data" / "tagmap.json"
 BODIES = ROOT / "data" / "article_bodies"
 DIST = ROOT / "dist"
 
@@ -352,6 +354,15 @@ footer{
 .atag{
   padding:2px 7px;border-radius:6px;background:var(--inset);
   color:var(--faint);border:1px solid var(--card-line);
+  text-decoration:none;transition:.15s;display:inline-block;
+}
+a.atag:hover{color:var(--blue-link);border-color:var(--blue-link)}
+.tagbox{
+  margin-top:28px;padding-top:18px;border-top:1px solid var(--card-line);
+  display:flex;flex-wrap:wrap;gap:7px;align-items:center;
+}
+.tagbox .tb-title{
+  font-size:12px;color:var(--faint);margin-right:3px;
 }
 .chip i{font-style:normal;opacity:.55;margin-left:5px;font-size:11px}
 .pgnote{color:var(--faint);font-size:12px;margin:16px 0 10px}
@@ -403,7 +414,7 @@ footer{
 
 
 def page(title: str, desc: str, body: str, base: str = "",
-         path: str = "", image: str = "") -> str:
+         path: str = "", image: str = "", keywords: str = "") -> str:
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url:
         full = site_url + ("/" + path.lstrip("/") if path else "/")
@@ -414,6 +425,8 @@ def page(title: str, desc: str, body: str, base: str = "",
     ogurl = f'<meta property="og:url" content="{e(full)}">' if full else ""
     ogimg = (f'<meta property="og:image" content="{e(img)}">'
              f'<meta name="twitter:image" content="{e(img)}">') if img else ""
+    kws = (f'<meta name="keywords" content="{e(keywords)}">'
+           if keywords else "")
     return f"""<!doctype html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -421,6 +434,7 @@ def page(title: str, desc: str, body: str, base: str = "",
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
+{kws}
 {canonical}
 <meta property="og:type" content="website">
 <meta property="og:title" content="{e(title)}">
@@ -681,6 +695,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
 # ---------- 文章 ----------
 
 ART_PER_PAGE = 30
+TAG_PAGE_MIN = 5   # 标签页至少这么多篇才建，否则是重复内容
 
 
 def article_card(a: dict, base: str = "../") -> str:
@@ -777,7 +792,14 @@ def build_article(a: dict, cats: list[dict]) -> str:
         c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
     src = BODIES / f"{a['slug']}.html"
     body_html = src.read_text("utf-8") if src.exists() else "<p>正文缺失。</p>"
-    tags = "".join(f'<span class="atag">{e(x)}</span>' for x in a["tags"])
+    atags = tag_map["by_article"].get(a["slug"]) or a["tags"]
+    # 只链到真正建出来的标签页（篇数 >= TAG_PAGE_MIN），否则就是断链
+    def tag_html(x: str, base: str) -> str:
+        if tag_map["tags"].get(x, {}).get("count", 0) >= TAG_PAGE_MIN:
+            return (f'<a class="atag" href="{base}t/{urllib.parse.quote(x)}/">'
+                    f'{e(x)}</a>')
+        return f'<span class="atag">{e(x)}</span>'
+    tags = "".join(tag_html(x, "../") for x in atags)
 
     # 上一篇 / 下一篇
     idx = next((i for i, x in enumerate(articles_all) if x["slug"] == a["slug"]), 0)
@@ -806,11 +828,58 @@ def build_article(a: dict, cats: list[dict]) -> str:
 {body_html}
 </div>
 {nb}
+<div class="tagbox">
+<span class="tb-title">相关标签</span>
+{tags}
+</div>
 </article></div>"""
         + footer("../", cats)
     )
     return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
-                base="../", path=f"a/{a['slug']}")
+                base="../", path=f"a/{a['slug']}",
+                keywords=",".join(atags))
+
+
+def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
+    """标签聚合页：同一标签下的所有文章，给搜索引擎一个长尾落地页。"""
+    for c in cats:
+        c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
+    info = tag_map["tags"].get(tag, {})
+    lv = info.get("level", "")
+    lv_name = {"S": "泛流量", "A": "场景", "B": "垂类", "C": "趋势"}.get(lv, "")
+    cards = "".join(article_card(a, "../../") for a in arts)
+
+    # 同标签的其他词组，方便横向跳转
+    sibs = [x for x, v in sorted(tag_map["tags"].items(),
+                                 key=lambda kv: -kv[1]["count"])
+            if x != tag and v["count"] >= TAG_PAGE_MIN][:12]
+    sib_html = "".join(
+        f'<a class="chip" href="../{urllib.parse.quote(x)}/">'
+        f'{e(x)}<i>{tag_map["tags"][x]["count"]}</i></a>' for x in sibs)
+
+    q = urllib.parse.quote(tag)
+    body = (
+        header("../../", cats, current="write")
+        + f"""<div class="wrap">
+<nav class="crumb" aria-label="面包屑">
+<a href="../..">首页</a><i>/</i>
+<a href="../../a/">文章创作</a><i>/</i>
+<span aria-current="page">{e(tag)}</span>
+</nav>
+<div class="sec"><h2>{e(tag)}</h2>
+<span class="n">{len(arts)} 篇{lv_name and " · " + lv_name}</span></div>
+<section class="controls">
+<input class="search" id="q" type="search" placeholder="在本标签下搜索">
+</section>
+<p class="pgnote">共 {len(arts)} 篇</p>
+<div class="alist" id="alist">{cards}</div>
+{f'<div class="tagbox"><span class="tb-title">相关标签</span>{sib_html}</div>' if sib_html else ''}
+</div>"""
+        + footer("../../", cats)
+    )
+    return page(f'{tag} · 文章创作 · {SITE["name"]}',
+                f'{len(arts)} 篇关于{tag}的文章，鞋履与穿搭的观察记录。',
+                body, base="../../", path=f"t/{tag}", keywords=tag)
 
 
 def write_deploy_files() -> None:
@@ -993,11 +1062,12 @@ ARTICLE_GROUPS = {
 
 SITE: dict = {}
 articles_all: list[dict] = []
+tag_map: dict = {"tags": {}, "by_article": {}}
 items_all: list[dict] = []
 
 
 def main() -> None:
-    global items_all, articles_all
+    global items_all, articles_all, tag_map
     if not DATA.exists():
         raise SystemExit(f"缺少数据文件：{DATA}")
 
@@ -1040,6 +1110,8 @@ def main() -> None:
     # 文章先加载，首页要显示篇数
     if ARTICLES.exists():
         articles_all = json.loads(ARTICLES.read_text("utf-8"))
+        if TAGMAP.exists():
+            tag_map.update(json.loads(TAGMAP.read_text("utf-8")))
 
     (DIST / "index.html").write_text(build_index(cats, items), "utf-8")
     for c in cats:
@@ -1086,6 +1158,20 @@ def main() -> None:
         for a in articles_all:
             (DIST / "a" / f"{a['slug']}.html").write_text(
                 build_article(a, cats), "utf-8")
+
+        # 标签聚合页：只建篇数 >=5 的，太少的既没 SEO 价值又算重复内容
+        by_tag: dict[str, list[dict]] = {}
+        for a in articles_all:
+            for tg in tag_map["by_article"].get(a["slug"], []):
+                by_tag.setdefault(tg, []).append(a)
+        n_tag = 0
+        for tg, lst in by_tag.items():
+            if len(lst) < TAG_PAGE_MIN:
+                continue
+            d = DIST / "t" / tg
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "index.html").write_text(build_tag(tg, lst, cats), "utf-8")
+            n_tag += 1
         print(f"   文章：{len(articles_all)} 篇 / {total} 页列表")
 
     # sitemap + robots（仅当 baseUrl 配了真域名）
@@ -1102,6 +1188,10 @@ def main() -> None:
                     gp = (m + ART_PER_PAGE - 1) // ART_PER_PAGE
                     urls += [f"a/g/{g}/"] + [f"a/g/{g}/{n}" for n in range(2, gp + 1)]
             urls += [f"a/{x['slug']}" for x in articles_all]
+            # 只收篇数达标的标签页，避免薄内容页被判重复
+            for tg, v in tag_map["tags"].items():
+                if v["count"] >= TAG_PAGE_MIN:
+                    urls.append(f"t/{urllib.parse.quote(tg)}")
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
         for u in urls:
@@ -1118,9 +1208,13 @@ def main() -> None:
 
     print(f"[OK] 构建完成 -> {DIST}")
     n_art = (len(articles_all) + ART_PER_PAGE - 1) // ART_PER_PAGE if articles_all else 0
-    total_pages = 1 + len(cats) + len(items) + (n_art + len(articles_all) if articles_all else 0)
+    total_pages = (1 + len(cats) + len(items)
+                   + (n_art + len(articles_all) if articles_all else 0)
+                   + len(list(DIST.glob("t/*/index.html"))))
     print(f"   页面：1 首页 + {len(cats)} 分类 + {len(items)} 详情"
-          + (f" + {n_art} 文章列表 + {len(articles_all)} 文章" if articles_all else "")
+          + (f" + {n_art} 文章列表 + {len(articles_all)} 文章"
+             f" + {len(list(DIST.glob('t/*/index.html')))} 标签页"
+             if articles_all else "")
           + f" = {total_pages}")
     check_output()
     print(f"   预览：cd {DIST} && python -m http.server 8099")
@@ -1142,6 +1236,8 @@ def check_output() -> None:
             p = attr.split("#")[0].split("?")[0]
             if not p:
                 continue
+            # href 里中文标签是百分号编码的，不解码就找不到实际目录
+            p = urllib.parse.unquote(p)
             target = (f.parent / p).resolve()
             # 无后缀链接（线上行为）本地按 .html 或 /index.html 兜底
             if not target.exists():
