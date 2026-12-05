@@ -320,9 +320,8 @@ footer{
   .hd-nav{display:none}
   .hd-actions{gap:8px}
   .hd-theme button{padding:5px 9px;font-size:11.5px}
-  .acard{flex-direction:column;gap:11px}
-  .acard-cv{flex:none;width:100%}
-  .acard-bd{padding:0 4px 4px}
+  .alist{grid-template-columns:1fr;gap:12px}
+  .acard-bd{padding:12px 14px 13px}
   .grid,.grid.wide{grid-template-columns:1fr;gap:10px;padding:14px 0 32px}
   .card{padding:12px;border-radius:14px;gap:11px}
   .ico{width:88px;height:66px;flex-basis:88px;border-radius:11px;font-size:26px}
@@ -339,31 +338,45 @@ footer{
 }
 
 /* ---- 文章列表 ---- */
-.alist{display:grid;gap:12px}
+/* 文章列表：和首页同一套网格语言（多列 auto-fill） */
+.alist{
+  display:grid;gap:14px;padding:4px 0 30px;align-items:start;
+  grid-template-columns:repeat(auto-fill,minmax(340px,1fr));
+}
 .acard{
-  display:flex;gap:16px;padding:14px;text-decoration:none;color:inherit;
+  display:flex;flex-direction:column;text-decoration:none;color:inherit;
   background:var(--card);border:1px solid var(--card-line);border-radius:16px;
-  transition:.16s;align-items:flex-start;
+  overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s;
+}
+@media(hover:hover){
+  .acard:hover{border-color:#bcc0c6;box-shadow:var(--shadow);transform:translateY(-1px)}
+  [data-theme="dark"] .acard:hover{border-color:#48484a}
 }
 .acard-cv{
-  flex:0 0 184px;aspect-ratio:4/3;border-radius:11px;overflow:hidden;
-  background:var(--inset);
+  width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--inset);
 }
 .acard-cv img{width:100%;height:100%;object-fit:cover;display:block}
 .acard-cv.noimg{
   background:linear-gradient(135deg,var(--inset),var(--card-line));
 }
-.acard-bd{flex:1;min-width:0;padding:2px 4px 2px 0}
+.acard-bd{flex:1;min-width:0;padding:14px 16px 15px;display:flex;flex-direction:column}
 .acard-dt{color:var(--faint);margin-right:8px}
 @media(hover:hover){
   .acard:hover{background:var(--inset);border-color:var(--line);transform:translateY(-1px)}
 }
-.acard-t{font-size:15px;font-weight:600;letter-spacing:-.012em;line-height:1.4;margin-bottom:7px}
+.acard-t{
+  font-size:14.5px;font-weight:600;letter-spacing:-.012em;line-height:1.45;
+  margin-bottom:7px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
 .acard-d{
   margin:0 0 11px;font-size:13px;line-height:1.6;color:var(--muted);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
-.acard-f{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11.5px}
+.acard-f{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11.5px;
+  margin-top:auto;
+}
 .acard-g{color:var(--blue-link);font-weight:500}
 .acard-n{color:var(--faint);margin-left:auto}
 .atag{
