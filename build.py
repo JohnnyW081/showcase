@@ -630,12 +630,17 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
     entry = it.get("entry") or {}
     kind, label = entry.get("kind"), entry.get("label") or "打开"
 
+    # 主按钮的去处优先级：embed src > live 线上地址。repo 只给「看源码」，别混用。
+    live = (it.get("live") or "").strip()
+    ekey = (entry.get("src") or "").strip()
+    target = ekey if ekey and ekey != "#" else live
+
     block, btn = "", ""
-    if kind == "iframe" and entry.get("src") and entry["src"] != "#":
-        block = (f'<iframe class="frame" src="{e(entry["src"])}" '
+    if kind == "iframe" and ekey and ekey != "#":
+        block = (f'<iframe class="frame" src="{e(ekey)}" '
                  f'title="{e(it["title"])}" loading="lazy"></iframe>')
-    elif it.get("repo"):
-        btn = (f'<a class="btn" href="{e(it["repo"])}" target="_blank" '
+    elif target:
+        btn = (f'<a class="btn" href="{e(target)}" target="_blank" '
                f'rel="noopener">{e(label)}</a>')
     else:
         btn = '<span class="btn ghost">入口待配置</span>'
