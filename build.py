@@ -121,7 +121,8 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
   border:0;background:transparent;color:var(--muted);cursor:pointer;
   font-size:11.5px;padding:5px 10px;border-radius:8px;transition:.15s;
 }
-.hd-theme button.active{background:var(--inset);color:var(--text);font-weight:500}
+.hd-theme button.active{background:var(--text);color:var(--bg);font-weight:500}
+.hd-theme button:not(.active):hover{color:var(--text)}
 .hd-nav{
   display:flex;align-items:center;gap:6px;padding:3px;
   border:1px solid var(--line);border-radius:11px;background:var(--surface);
@@ -414,7 +415,7 @@ def page(title: str, desc: str, body: str, base: str = "",
     ogimg = (f'<meta property="og:image" content="{e(img)}">'
              f'<meta name="twitter:image" content="{e(img)}">') if img else ""
     return f"""<!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -428,15 +429,14 @@ def page(title: str, desc: str, body: str, base: str = "",
 {ogimg}
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:site_name" content="{e(SITE["name"])}">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f5f5f7">
 <link rel="stylesheet" href="{base}assets/site.css">
 <script>
 // 主题在解析前就定好，避免闪白
 (function(){{
   try{{
-    var t=localStorage.getItem('theme');
-    if(!t) t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
-    document.documentElement.dataset.theme=t;
+    var t=localStorage.getItem('theme')||'light';
+    document.documentElement.dataset.theme=(t==='dark')?'dark':'light';
   }}catch(err){{}}
 }})();
 </script>
@@ -872,6 +872,12 @@ cd dist && python -m http.server 8099
 
 JS = r"""
 // 主题切换
+(function () {
+  var cur = document.documentElement.dataset.theme || 'light';
+  document.querySelectorAll('.hd-theme button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.th === cur);
+  });
+})();
 document.querySelectorAll('.hd-theme button').forEach(function (b) {
   b.addEventListener('click', function () {
     var t = b.dataset.th;
