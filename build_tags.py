@@ -152,49 +152,75 @@ def pick(tags: list[str]) -> list[str]:
     return out[:MAX_TAGS]
 
 
+def tags_for(article: dict) -> list[str]:
+    """给单篇文章算标签。new_article.py 直接调这个。"""
+    title = article["title"]
+    cand: list[str] = []
+
+    # 1. 分组默认组合打底；非穿搭题材不套用服饰类默认标签
+    base = list(GROUP_DEFAULT.get(article["group"], ["穿搭"]))
+    if not is_apparel(title):
+        # 讲工具/商业的文章，「穿搭」这个大词跟正文关系太弱，
+        # 换成「时尚」这个更宽的口径，避免被判不相关标签
+        base = [t for t in base if t in ("时尚", "穿搭技巧")]
+        if "时尚" not in base:
+            base.insert(0, "时尚")
+    cand += base
+
+    # 2. 标题命中具体标签
+    low = title.lower()
+    hits: list[str] = []
+    for tag, kws in TRIGGERS:
+        if tag in cand:
+            continue
+        if any(k.lower() in low for k in kws):
+            hits.append(tag)
+    # 命中词多的（更贴合标题的）排前面
+    hits.sort(key=lambda x: -sum(1 for k in dict(TRIGGERS)[x]
+                                 if k.lower() in low))
+    cand += hits
+
+    # 3. 原有提取标签里的词若属标签库，也带上
+    for t in article.get("tags", []):
+        if t in LEVEL_OF and t not in cand:
+            cand.append(t)
+
+    chosen = pick(cand)
+    if not chosen:
+        chosen = ["穿搭"]
+    return chosen
+
+
+def write_map(by_article: dict[str, list[str]]) -> None:
+    """按 by_article 重算每个标签的篇数并落盘。new_article.py 也走这里。"""
+    tags_meta = {t: {"level": lv, "count": 0} for t, lv in LEVEL_OF.items()}
+    for lst in by_article.values():
+        for t in lst:
+            if t in tags_meta:
+                tags_meta[t]["count"] += 1
+            else:
+                tags_meta[t] = {"level": "", "count": 1}
+    OUT.write_text(json.dumps(
+        {"tags": tags_meta, "by_article": by_article},
+        ensure_ascii=False, indent=1), "utf-8")
+
+
+def load_map() -> dict[str, list[str]]:
+    if OUT.exists():
+        return json.loads(OUT.read_text("utf-8"))["by_article"]
+    return {}
+
+
 def main() -> None:
     arts = json.loads(ARTICLES.read_text("utf-8"))
     by_article: dict[str, list[str]] = {}
     hit_stat: dict[str, int] = {t: 0 for t in LEVEL_OF}
 
     for a in arts:
-        title = a["title"]
-        cand: list[str] = []
-
-        # 1. 分组默认组合打底；非穿搭题材不套用服饰类默认标签
-        base = list(GROUP_DEFAULT.get(a["group"], ["穿搭"]))
-        if not is_apparel(title):
-            # 讲工具/商业的文章，「穿搭」这个大词跟正文关系太弱，
-            # 换成「时尚」这个更宽的口径，避免被判不相关标签
-            base = [t for t in base if t in ("时尚", "穿搭技巧")]
-            if "时尚" not in base:
-                base.insert(0, "时尚")
-        cand += base
-
-        # 2. 标题命中具体标签
-        low = title.lower()
-        hits: list[str] = []
-        for tag, kws in TRIGGERS:
-            if tag in cand:
-                continue
-            if any(k.lower() in low for k in kws):
-                hits.append(tag)
-        # 命中词多的（更贴合标题的）排前面
-        hits.sort(key=lambda x: -sum(1 for k in dict(TRIGGERS)[x]
-                                     if k.lower() in low))
-        cand += hits
-
-        # 3. 原有提取标签里的词若属标签库，也带上
-        for t in a.get("tags", []):
-            if t in LEVEL_OF and t not in cand:
-                cand.append(t)
-
-        chosen = pick(cand)
-        if not chosen:
-            chosen = ["穿搭"]
+        chosen = tags_for(a)
         by_article[a["slug"]] = chosen
         for t in chosen:
-            hit_stat[t] += 1
+            hit_stat[t] = hit_stat.get(t, 0) + 1
 
     # 每个标签的记录
     tags_meta = {}
@@ -202,9 +228,7 @@ def main() -> None:
         n = hit_stat.get(t, 0)
         tags_meta[t] = {"level": lv, "count": n}
 
-    OUT.write_text(json.dumps(
-        {"tags": tags_meta, "by_article": by_article},
-        ensure_ascii=False, indent=1), "utf-8")
+    write_map(by_article)
 
     print(f"[OK] 标签库 -> {OUT}")
     print(f"     标签 {len(LEVEL_OF)} 个，文章 {len(by_article)} 篇")

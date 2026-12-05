@@ -357,6 +357,7 @@ footer{
   text-decoration:none;transition:.15s;display:inline-block;
 }
 a.atag:hover{color:var(--blue-link);border-color:var(--blue-link)}
+.atag.dim{opacity:.6;cursor:default}
 .tagbox{
   margin-top:28px;padding-top:18px;border-top:1px solid var(--card-line);
   display:flex;flex-wrap:wrap;gap:7px;align-items:center;
@@ -795,10 +796,13 @@ def build_article(a: dict, cats: list[dict]) -> str:
     atags = tag_map["by_article"].get(a["slug"]) or a["tags"]
     # 只链到真正建出来的标签页（篇数 >= TAG_PAGE_MIN），否则就是断链
     def tag_html(x: str, base: str) -> str:
-        if tag_map["tags"].get(x, {}).get("count", 0) >= TAG_PAGE_MIN:
+        n = tag_map["tags"].get(x, {}).get("count", 0)
+        if n >= TAG_PAGE_MIN:
             return (f'<a class="atag" href="{base}t/{urllib.parse.quote(x)}/">'
                     f'{e(x)}</a>')
-        return f'<span class="atag">{e(x)}</span>'
+        # 篇数不够不建页，但要让人知道这不是死链——用 title 说明
+        return (f'<span class="atag dim" title="相关内容不足 '
+                f'{TAG_PAGE_MIN} 篇，暂未建聚合页">{e(x)}</span>')
     tags = "".join(tag_html(x, "../") for x in atags)
 
     # 上一篇 / 下一篇
@@ -893,18 +897,23 @@ def write_readme(items: list[dict], cats: list[dict]) -> None:
     (ROOT / "README.md").write_text(
         f"""# 作品橱窗站
 
+> ⚠️ 本文件由 `build.py` 自动生成，**手改会被下次构建覆盖**。
+> 项目结构、决策理由、踩坑清单、交接说明都在 **[PROJECT.md](PROJECT.md)**，新接手先读它。
+
 静态站，零依赖。数据在 `data/items.json`，跑 `python build.py` 生成 `dist/`。
 
-视觉参考 app.meetab.cn：苹果系统风格、深色底、横向卡片、chips 筛选。
+视觉参考 app.meetab.cn：苹果系统风格、横向卡片、chips 筛选。默认浅色主题。
 
 ## 本地预览
 
+`python -m http.server` 不支持无后缀 URL，必须用 `serve.py`：
+
 ```bash
 python build.py
-cd dist && python -m http.server 8099
+python serve.py 8123
 ```
 
-## 部署到 Cloudflare Pages
+## 部署到 Cloudflare Workers
 
 1. 推到 GitHub
 2. Cloudflare Pages → Connect to Git

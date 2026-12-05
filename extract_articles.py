@@ -57,6 +57,16 @@ def clean_body(raw: str, title: str) -> str:
         if txt == title:                    # 正文里重复的标题
             continue
         out.append(f"<p>{txt}</p>")
+
+    # 列表单独抽。原来只认 <p>，Markdown 导入的 <ul> 会被整段丢掉。
+    for m in re.finditer(r"<ul[^>]*>(.*?)</ul>", body, re.S | re.I):
+        items = []
+        for li in re.finditer(r"<li[^>]*>(.*?)</li>", m.group(1), re.S | re.I):
+            txt = re.sub(r"<[^>]+>", "", li.group(1)).strip()
+            if txt:
+                items.append(f"<li>{txt}</li>")
+        if items:
+            out.append("<ul>" + "".join(items) + "</ul>")
     return "\n".join(out)
 
 
@@ -83,6 +93,28 @@ def slugify(name: str) -> str:
     return s.strip("-") or "article"
 
 
+def parse_one(path: Path, group_id: str, slug: str | None = None) -> dict:
+    """解析单篇 html 成 item dict（含 _body，由调用方落盘）。
+
+    new_article.py 也走这里，保证单篇导入和全量抽取用的是同一套清洗规则。
+    """
+    raw = path.read_text("utf-8")
+    m = re.search(r"<title>(.*?)</title>", raw, re.S)
+    title = m.group(1).strip() if m else path.stem
+    body = clean_body(raw, title)
+    paras = re.findall(r"<p>(.*?)</p>", body)
+    return {
+        "slug": slug or slugify(path.stem),
+        "title": title,
+        "group": group_id,
+        "tags": extract_tags(raw),
+        "desc": pick_desc(paras, title),
+        "paras": len(paras),
+        "chars": sum(len(p) for p in paras),
+        "_body": body,
+    }
+
+
 def main() -> None:
     if not SRC.is_dir():
         raise SystemExit(f"源目录不存在：{SRC}")
@@ -95,10 +127,6 @@ def main() -> None:
     seen: set[str] = set()
 
     for f in files:
-        raw = f.read_text("utf-8")
-        m = re.search(r"<title>(.*?)</title>", raw, re.S)
-        title = m.group(1).strip() if m else f.stem
-
         group = f.parent.name
         if group not in GROUPS:
             print(f"[跳过] 未知目录 {group}: {f.name}")
@@ -111,20 +139,7 @@ def main() -> None:
                 i += 1
             slug = f"{slug}-{i}"
         seen.add(slug)
-
-        body = clean_body(raw, title)
-        paras = re.findall(r"<p>(.*?)</p>", body)
-
-        articles.append({
-            "slug": slug,
-            "title": title,
-            "group": GROUPS[group],
-            "tags": extract_tags(raw),
-            "desc": pick_desc(paras, title),
-            "paras": len(paras),
-            "chars": sum(len(p) for p in paras),
-            "_body": body,
-        })
+        articles.append(parse_one(f, GROUPS[group], slug))
 
     # 正文单独写文件，避免 articles.json 膨胀到几 MB
     OUT_DIR.mkdir(parents=True, exist_ok=True)
