@@ -23,6 +23,12 @@
         "name": "创作",
         "layout": "masonry",
         "desc": "写给 AI 的、写给人的"
+      },
+      {
+        "id": "write",
+        "name": "文章创作",
+        "layout": "list",
+        "desc": "鞋履与穿搭的观察记录"
       }
     ]
   },

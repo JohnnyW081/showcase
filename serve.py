@@ -20,8 +20,12 @@ class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path: str) -> str:
         p = Path(super().translate_path(path))
         if p.is_dir():
-            idx = p / "index.html"
-            return str(idx) if idx.exists() else str(p)
+            # 目录下优先 index.html，其次 1.html（文章分页第一页）
+            for name in ("index.html", "1.html"):
+                f = p / name
+                if f.exists():
+                    return str(f)
+            return str(p)
         if not p.exists():
             html = p.parent / (p.name + ".html")
             if html.exists():

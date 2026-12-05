@@ -25,6 +25,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "items.json"
+ARTICLES = ROOT / "data" / "articles.json"
+BODIES = ROOT / "data" / "article_bodies"
 DIST = ROOT / "dist"
 
 
@@ -327,6 +329,75 @@ footer{
 @media(max-width:420px){
   .ico{width:76px;height:57px;flex-basis:76px}
 }
+
+/* ---- 文章列表 ---- */
+.alist{display:grid;gap:12px}
+.acard{
+  display:block;padding:20px 22px;text-decoration:none;color:inherit;
+  background:var(--card);border:1px solid var(--card-line);border-radius:16px;
+  transition:.16s;
+}
+@media(hover:hover){
+  .acard:hover{background:var(--inset);border-color:var(--line);transform:translateY(-1px)}
+}
+.acard-t{font-size:15px;font-weight:600;letter-spacing:-.012em;line-height:1.4;margin-bottom:7px}
+.acard-d{
+  margin:0 0 11px;font-size:13px;line-height:1.6;color:var(--muted);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.acard-f{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11.5px}
+.acard-g{color:var(--blue-link);font-weight:500}
+.acard-n{color:var(--faint);margin-left:auto}
+.atag{
+  padding:2px 7px;border-radius:6px;background:var(--inset);
+  color:var(--faint);border:1px solid var(--card-line);
+}
+.chip i{font-style:normal;opacity:.55;margin-left:5px;font-size:11px}
+.pgnote{color:var(--faint);font-size:12px;margin:16px 0 10px}
+.pager{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:26px 0 10px}
+.pg{
+  min-width:34px;height:34px;padding:0 11px;display:inline-flex;
+  align-items:center;justify-content:center;border-radius:9px;
+  font-size:12.5px;text-decoration:none;color:var(--muted);
+  background:var(--card);border:1px solid var(--card-line);transition:.15s;
+}
+.pg:hover{color:var(--text);background:var(--inset)}
+.pg.on{background:var(--text);color:var(--on-solid);border-color:transparent;font-weight:600}
+.pg.dis{opacity:.4;cursor:not-allowed}
+
+/* ---- 文章详情 ---- */
+.post{max-width:720px;margin:0 auto;padding:10px 0 30px}
+.post h1{
+  margin:6px 0 14px;font-size:clamp(22px,2.8vw,28px);
+  letter-spacing:-.022em;line-height:1.32;font-weight:700;
+}
+.post-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  font-size:11.5px;padding-bottom:20px;border-bottom:1px solid var(--card-line);margin-bottom:26px}
+.post-body{font-size:14.5px;line-height:1.95;color:var(--text);letter-spacing:.1px}
+.post-body p{margin:0 0 18px}
+.post-body p:first-child:not(:only-child){color:var(--muted)}
+.neigh{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;
+  margin-top:44px;padding-top:24px;border-top:1px solid var(--card-line);
+}
+.neigh a{
+  display:block;padding:14px 16px;border-radius:13px;text-decoration:none;color:inherit;
+  background:var(--card);border:1px solid var(--card-line);transition:.15s;
+}
+.neigh a:hover{background:var(--inset);border-color:var(--line)}
+.neigh i{display:block;font-style:normal;font-size:11px;color:var(--faint);margin-bottom:5px}
+.neigh span{font-size:13px;font-weight:500;line-height:1.45;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.neigh .nx{text-align:right}
+.neigh.one{grid-template-columns:1fr}
+.neigh.one .nx{text-align:left}
+
+@media(max-width:760px){
+  .post-body{font-size:14px;line-height:1.9}
+  .acard{padding:16px 17px}
+  .neigh{grid-template-columns:1fr}
+  .neigh a:last-child{text-align:left}
+}
 """
 
 
@@ -377,11 +448,18 @@ def page(title: str, desc: str, body: str, base: str = "",
 </html>"""
 
 
+def nav_href(c: dict, base: str) -> str:
+    """文章创作有自己的列表页（a），其余分类跳首页对应锚点。"""
+    if c["id"] == "write":
+        return base + "a/"
+    return (base or ".") + "#" + c["id"]
+
+
 def header(base: str, cats: list[dict], current: str = "", sub_total: int = 0) -> str:
     # 内页（base 非空）在标题前加箭头，让「能点回首页」这件事一眼可见
     home_hint = '<span class="hd-back" aria-hidden="true">←</span>' if base else ""
     nav = "".join(
-        f'<a href="{base or "."}#{e(c["id"])}"'
+        f'<a href="{nav_href(c, base)}"'
         f'{" aria-current=\"page\"" if c["id"] == current else ""}>{e(c["name"])}</a>'
         for c in cats
     )
@@ -418,7 +496,8 @@ def icon_html(it: dict, base: str = "") -> str:
         return (f'<div class="ico"><img src="{base}{e(webp)}{q}" '
                 f'alt="{e(it.get("title", ""))}" '
                 f'loading="lazy" decoding="async"></div>')
-    glyph = {"game": "🎮", "tool": "🛠", "create": "🎨"}.get(it.get("category", ""), "◆")
+    glyph = {"game": "🎮", "tool": "🛠", "create": "🎨",
+             "write": "✍️"}.get(it.get("category", ""), "◆")
     return f'<div class="ico">{glyph}</div>'
 
 
@@ -478,12 +557,20 @@ def build_index(cats: list[dict], items: list[dict]) -> str:
     for c in cats:
         c["_n"] = len(by_cat[c["id"]])
 
-    cat_row = "".join(
-        f'<a class="cat" href="c/{e(c["id"])}">{icon_html({"category": c["id"]})}'
-        f'<div><div class="cat-t">{e(c["name"])}</div>'
-        f'<div class="cat-n">{len(by_cat[c["id"]])} 个 · {e(c.get("desc") or "")}</div></div></a>'
-        for c in cats
-    )
+    # 文章不是 items，单独一张卡：数量取文章数，直接跳文章列表
+    n_art = len(articles_all)
+
+    def cat_card(c: dict) -> str:
+        if c["id"] == "write":
+            return (f'<a class="cat" href="a">{icon_html({"category": "write"})}'
+                    f'<div><div class="cat-t">{e(c["name"])}</div>'
+                    f'<div class="cat-n">{n_art} 篇 · {e(c.get("desc") or "")}</div></div></a>')
+        return (f'<a class="cat" href="c/{e(c["id"])}">{icon_html({"category": c["id"]})}'
+                f'<div><div class="cat-t">{e(c["name"])}</div>'
+                f'<div class="cat-n">{len(by_cat[c["id"]])} 个 · '
+                f'{e(c.get("desc") or "")}</div></div></a>')
+
+    cat_row = "".join(cat_card(c) for c in cats)
 
     # 一次平铺全部项目（按日期降序），像 meetab 的 feed；分类导航交给 chip 筛
     all_sorted = sorted(items, key=lambda x: x.get("date") or "", reverse=True)
@@ -583,6 +670,142 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
     return page(f'{it["title"]} · {SITE["name"]}', it.get("desc") or "", body,
                 base="../", path=f"p/{it['id']}",
                 image=(img.rsplit(".", 1)[0] + ".webp") if img else "")
+
+
+
+# ---------- 文章 ----------
+
+ART_PER_PAGE = 30
+
+
+def article_card(a: dict, base: str = "../") -> str:
+    tags = "".join(f'<span class="atag">{e(x)}</span>' for x in a["tags"][:3])
+    return f"""<a class="acard" href="{base}a/{e(a["slug"])}" data-group="{e(a["group"])}">
+<div class="acard-t">{e(a["title"])}</div>
+<p class="acard-d">{e(a["desc"])}</p>
+<div class="acard-f"><span class="acard-g">{e(ARTICLE_GROUPS.get(a["group"], ""))}</span>
+{tags}<span class="acard-n">{a["chars"]} 字</span></div>
+</a>"""
+
+
+def build_articles(page_no: int, total_pages: int, arts: list[dict],
+                   cats: list[dict], group: str = "all", base: str = "../") -> str:
+    for c in cats:
+        c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
+    root = base
+    cards = "".join(article_card(a, root) for a in arts)
+    start = (page_no - 1) * ART_PER_PAGE + 1
+    end = start + len(arts) - 1
+
+    # 分页链接：分组内的页留在分组下，首页留在 /a
+    def page_href(n: int) -> str:
+        if group == "all":
+            return "a" if n == 1 else f"a/{n}"
+        return f"a/g/{group}" + ("" if n == 1 else f"/{n}")
+
+    # 页面可能在 /a/N 或 /a/g/<g>/N，相对深度不同，统一回退到站点根再用绝对路径
+    def pg(n: int, label: str, cur: bool = False, dis: bool = False) -> str:
+        if dis:
+            return f'<span class="pg dis">{label}</span>'
+        cls = "pg on" if cur else "pg"
+        return f'<a class="{cls}" href="{root}{page_href(n)}">{label}</a>'
+
+    pager = "".join(
+        [pg(page_no - 1, "上一页", dis=page_no == 1)]
+        + [pg(n, str(n), cur=(n == page_no)) for n in range(1, total_pages + 1)]
+        + [pg(page_no + 1, "下一页", dis=page_no == total_pages)]
+    ) if total_pages > 1 else ""
+
+    # 分组 chip：每组的数量 + 是否当前
+    counts = {g: sum(1 for a in articles_all if a["group"] == g)
+              for g in ARTICLE_GROUPS}
+    root = base                       # 回站点根，如 "../" 或 "../../../"
+    up = root + "a/"                  # 回 /a/ 目录
+
+    def gchip(gid: str, name: str, active: bool) -> str:
+        href = f"{root}a/" if gid == "all" else f"{root}a/g/{gid}/"
+        cls = "chip active" if active else "chip"
+        cnt = len(articles_all) if gid == "all" else counts[gid]
+        return f'<a class="{cls}" href="{href}">{e(name)}<i>{cnt}</i></a>'
+
+    groups = gchip("all", "全部", group == "all") + "".join(
+        gchip(g, n, group == g)
+        for g, n in ARTICLE_GROUPS.items() if counts[g]
+    )
+
+    gname = "文章创作" if group == "all" else ARTICLE_GROUPS.get(group, "")
+    total_n = len(articles_all) if group == "all" else counts.get(group, 0)
+
+    body = (
+        header(base, cats, current="write")
+        + f"""<div class="wrap">
+<nav class="crumb" aria-label="面包屑">
+<a href="{root or "."}">首页</a><i>/</i>"""
+        + ('<span aria-current="page">文章创作</span>' if group == "all" else
+           f'<a href="{root}a">文章创作</a><i>/</i><span aria-current="page">{e(gname)}</span>')
+        + f"""
+</nav>
+<div class="sec"><h2>{e(gname)}</h2>
+<span class="n">{total_n} 篇 · 约 {sum(a["chars"] for a in articles_all) // 10000} 万字</span></div>
+<section class="controls">
+<input class="search" id="q" type="search" placeholder="搜索文章标题 / 标签">
+<div class="row"><span class="label">分组</span>
+<div class="chips" id="gfilter">{groups}</div></div>
+</section>
+<p class="pgnote">第 {start}–{end} 篇，共 {total_n} 篇</p>
+<div class="alist" id="alist">{cards}</div>
+<nav class="pager">{pager}</nav>
+</div>"""
+        + footer(base, cats)
+    )
+    ttl = "文章创作" if group == "all" else f'{gname} · 文章创作'
+    path = "a" if group == "all" and page_no == 1 else (
+        f"a/{page_no}" if group == "all" else
+        f"a/g/{group}" + ("" if page_no == 1 else f"/{page_no}"))
+    return page(f'{ttl} · {SITE["name"]}',
+                f'{len(articles_all)} 篇关于鞋履、丝袜与穿搭的观察与选购记录',
+                body, base=base, path=path)
+
+
+def build_article(a: dict, cats: list[dict]) -> str:
+    for c in cats:
+        c["_n"] = len([i for i in items_all if i["category"] == c["id"]])
+    src = BODIES / f"{a['slug']}.html"
+    body_html = src.read_text("utf-8") if src.exists() else "<p>正文缺失。</p>"
+    tags = "".join(f'<span class="atag">{e(x)}</span>' for x in a["tags"])
+
+    # 上一篇 / 下一篇
+    idx = next((i for i, x in enumerate(articles_all) if x["slug"] == a["slug"]), 0)
+    prev_a = articles_all[idx - 1] if idx > 0 else None
+    next_a = articles_all[idx + 1] if idx + 1 < len(articles_all) else None
+    nb = ""
+    if prev_a or next_a:
+        pv = (f'<a class="pv" href="../a/{e(prev_a["slug"])}"><i>上一篇</i>'
+              f'<span>{e(prev_a["title"])}</span></a>') if prev_a else ""
+        nx = (f'<a class="nx" href="../a/{e(next_a["slug"])}"><i>下一篇</i>'
+              f'<span>{e(next_a["title"])}</span></a>') if next_a else ""
+        cls = "neigh" if (prev_a and next_a) else "neigh one"
+        nb = f'<nav class="{cls}">{pv}{nx}</nav>'
+
+    body = (
+        header("../", cats, current="write")
+        + f"""<div class="wrap"><article class="post">
+<nav class="crumb" aria-label="面包屑">
+<a href="..">首页</a><i>/</i>
+<a href="..">文章创作</a><i>/</i>
+<span aria-current="page">{e(a["title"])}</span>
+</nav>
+<h1>{e(a["title"])}</h1>
+<div class="post-meta">{tags}<span class="acard-n">{a["chars"]} 字</span></div>
+<div class="post-body">
+{body_html}
+</div>
+{nb}
+</article></div>"""
+        + footer("../", cats)
+    )
+    return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
+                base="../", path=f"a/{a['slug']}")
 
 
 def write_deploy_files() -> None:
@@ -703,15 +926,67 @@ document.querySelectorAll('.hd-theme button').forEach(function (b) {
     });
   });
 })();
+// 文章列表：分组 chip + 搜索（按 .acard 的 data-group）
+(function () {
+  var q = document.getElementById('q');
+  var gf = document.getElementById('gfilter');
+  var list = document.getElementById('alist');
+  if (!list) return;
+  var active = 'all';
+
+  function apply() {
+    var kw = (q && q.value || '').trim().toLowerCase();
+    var shown = 0;
+    list.querySelectorAll('.acard').forEach(function (c) {
+      var txt = (c.textContent || '').toLowerCase();
+      var hitKw = !kw || txt.indexOf(kw) !== -1;
+      var hitG = active === 'all' || c.dataset.group === active;
+      var on = hitKw && hitG;
+      c.style.display = on ? '' : 'none';
+      if (on) shown++;
+    });
+    var note = document.querySelector('.pgnote');
+    if (note) {
+      note.textContent = (kw || active !== 'all')
+        ? '筛出 ' + shown + ' 篇（当前页）'
+        : note.dataset.orig || note.textContent;
+    }
+  }
+
+  if (gf) {
+    gf.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.chip');
+      if (!b) return;
+      gf.querySelectorAll('.chip').forEach(function (x) {
+        x.classList.toggle('active', x === b);
+      });
+      active = b.dataset.group;
+      apply();
+    });
+  }
+  if (q) q.addEventListener('input', apply);
+  var note = document.querySelector('.pgnote');
+  if (note) note.dataset.orig = note.textContent;
+})();
 """
 
 
+ARTICLE_GROUPS = {
+    "a": "趋势改写",
+    "b": "鞋与脚",
+    "c": "技术与选购",
+    "d": "场景与观念",
+    "e": "九国数据",
+    "f": "特稿",
+}
+
 SITE: dict = {}
+articles_all: list[dict] = []
 items_all: list[dict] = []
 
 
 def main() -> None:
-    global items_all
+    global items_all, articles_all
     if not DATA.exists():
         raise SystemExit(f"缺少数据文件：{DATA}")
 
@@ -751,8 +1026,14 @@ def main() -> None:
     if n:
         print(f"   缩略图：{n} 张已压成 webp")
 
+    # 文章先加载，首页要显示篇数
+    if ARTICLES.exists():
+        articles_all = json.loads(ARTICLES.read_text("utf-8"))
+
     (DIST / "index.html").write_text(build_index(cats, items), "utf-8")
     for c in cats:
+        if c["id"] == "write":      # 文章有自己的列表页（dist/a），不建空分类页
+            continue
         its = [i for i in items if i["category"] == c["id"]]
         (DIST / "c" / f"{c['id']}.html").write_text(
             build_category(c, cats, its), "utf-8")
@@ -761,11 +1042,55 @@ def main() -> None:
         (DIST / "p" / f"{it['id']}.html").write_text(
             build_detail(it, cat_map[it["category"]], cats), "utf-8")
 
+    # 文章：214 篇，分页渲染。文章不是 items，单独一套页面
+    if articles_all:
+        (DIST / "a").mkdir(parents=True, exist_ok=True)
+        (DIST / "data" / "articles.json").write_text(
+            ARTICLES.read_text("utf-8"), "utf-8")
+        # 全部
+        pages = [articles_all[i:i + ART_PER_PAGE]
+                 for i in range(0, len(articles_all), ART_PER_PAGE)]
+        for n, chunk in enumerate(pages, 1):
+            (DIST / "a" / f"{n}.html").write_text(
+                build_articles(n, len(pages), chunk, cats, "all"), "utf-8")
+        (DIST / "a" / "index.html").write_text(
+            (DIST / "a" / "1.html").read_text("utf-8"), "utf-8")
+        # 每个分组各一套（筛选用跳转，不是当前页过滤）
+        for g in ARTICLE_GROUPS:
+            sub = [a for a in articles_all if a["group"] == g]
+            if not sub:
+                continue
+            gdir = DIST / "a" / "g" / g
+            gdir.mkdir(parents=True, exist_ok=True)
+            gpages = [sub[i:i + ART_PER_PAGE]
+                      for i in range(0, len(sub), ART_PER_PAGE)]
+            for n, chunk in enumerate(gpages, 1):
+                (gdir / f"{n}.html").write_text(
+                    build_articles(n, len(gpages), chunk, cats, g,
+                                   base="../../../"), "utf-8")
+            # 目录首页：/a/g/<g> 不带页码时要能打开
+            (gdir / "index.html").write_text(
+                (gdir / "1.html").read_text("utf-8"), "utf-8")
+        total = len(pages)
+        for a in articles_all:
+            (DIST / "a" / f"{a['slug']}.html").write_text(
+                build_article(a, cats), "utf-8")
+        print(f"   文章：{len(articles_all)} 篇 / {total} 页列表")
+
     # sitemap + robots（仅当 baseUrl 配了真域名）
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url and "example.com" not in site_url:
         urls = ([""] + [f"c/{c['id']}" for c in cats]
                 + [f"p/{i['id']}" for i in items])
+        if articles_all:
+            npg = (len(articles_all) + ART_PER_PAGE - 1) // ART_PER_PAGE
+            urls += ["a/"] + [f"a/{n}" for n in range(2, npg + 1)]
+            for g in ARTICLE_GROUPS:
+                m = sum(1 for x in articles_all if x["group"] == g)
+                if m:
+                    gp = (m + ART_PER_PAGE - 1) // ART_PER_PAGE
+                    urls += [f"a/g/{g}/"] + [f"a/g/{g}/{n}" for n in range(2, gp + 1)]
+            urls += [f"a/{x['slug']}" for x in articles_all]
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
         for u in urls:
@@ -781,7 +1106,11 @@ def main() -> None:
         print("   [跳过] sitemap —— baseUrl 还没配真域名")
 
     print(f"[OK] 构建完成 -> {DIST}")
-    print(f"   页面：1 首页 + {len(cats)} 分类 + {len(items)} 详情 = {1 + len(cats) + len(items)}")
+    n_art = (len(articles_all) + ART_PER_PAGE - 1) // ART_PER_PAGE if articles_all else 0
+    total_pages = 1 + len(cats) + len(items) + (n_art + len(articles_all) if articles_all else 0)
+    print(f"   页面：1 首页 + {len(cats)} 分类 + {len(items)} 详情"
+          + (f" + {n_art} 文章列表 + {len(articles_all)} 文章" if articles_all else "")
+          + f" = {total_pages}")
     check_output()
     print(f"   预览：cd {DIST} && python -m http.server 8099")
     write_deploy_files()
