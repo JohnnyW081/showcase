@@ -33,6 +33,10 @@ D:/Agent/showcase/
 │   ├── items.json          ← 5 个项目 + 站点配置（手写数据源）
 │   ├── articles.json       ← 214 篇文章索引（由 extract_articles.py 生成）
 │   ├── tagmap.json         ← 标签映射（由 build_tags.py 生成）
+│   ├── covers.json         ← 文章封面映射 + 署名（由 fetch_covers.py 生成）
+│   ├── covers/*.webp       ← 214 张封面，约 12MB，纳入 git
+│   ├── cover_pool.json     ← 候选图元数据缓存（免重复请求图库）
+│   ├── cover_dead.json     ← 死链黑名单（Openverse 索引里的失效图）
 │   ├── article_bodies/     ← 214 个正文 html（由 extract_articles.py 生成）
 │   └── thumbs/*.png        ← 5 张截图原图，约 2.3MB，已纳入 git
 │
@@ -40,6 +44,7 @@ D:/Agent/showcase/
 ├── extract_articles.py      ← 从 Cherry Studio archive 抽取文章
 ├── build_tags.py            ← 标签库解析 + 给文章打标签
 ├── new_article.py           ← ⭐ 加新文章一键脚本（支持 .html/.md）
+├── fetch_covers.py          ← 抓封面图（CC 授权图库）+ 裁剪 + 署名
 ├── optimize_thumbs.py       ← 截图压缩成 webp
 ├── thumbs.py                ← agent-browser 自动截图
 ├── serve.py                 ← 本地预览（支持无后缀 URL）
@@ -279,6 +284,62 @@ B 组（鞋与脚）56 篇里混着 AI 技术、内容营销、电商运营类�
 
 ---
 
+## 6.5 封面图（`fetch_covers.py`）
+
+### 图源：只用 CC 授权 / 公有领域
+
+通过 [Openverse](https://openverse.org) API 抓取（聚合 Flickr、Wikimedia 等），
+许可限定 `cc0,pdm,by,by-sa`，**可商用**。每张图的作者/许可/来源都写进
+`data/covers.json`，页面上以"图：作者 · 许可 / 来源"标注。
+
+### ⚠️ 最重要的一条：不要用 tights/pantyhose/stockings 这类查询
+
+CC 图库里这些查询的结果**绝大多数是 crossdress / lingerie 标签的真人私照**
+（实测：搜 `tights` 前 5 个结果全带 `crossdressing` 标签）。
+既不适合公开展示，也涉及他人肖像权。
+
+**丝袜类文章统一配织物/材质图**（textile texture / knit fabric / wool fabric 等），
+鞋类文章配鞋产品图。映射表在 `RULES` 里。
+
+### 抓取策略
+
+不是「每篇搜一个词」（214 次请求太慢且撞限流），而是「按主题建图池再分配」：
+
+1. 33 个主题查询 × 3 页 = 约 1370 张候选（**只取元数据，不下载**），缓存到 `cover_pool.json`
+2. 过滤：尺寸 ≥600×450、比例 0.6~2.2、关键词黑名单（成人/暴力/无关）
+3. 按标签亲密度给文章分配，同一张图不重复使用
+4. 只下载真正用到的图，中心裁剪 4:3 → 720px → webp q84
+
+### 图源实测（2026-12，别重复踩）
+
+| 图源 | 情况 |
+|---|---|
+| `live.staticflickr.com` 原图 | **连续请求直接 429**，IP 级封禁，重试无效 |
+| `api.openverse.org/v1/images/<id>/thumb/` | 可用，返回 600px 版本 ← Flickr 图走这个 |
+| `upload.wikimedia.org` 原图 | 不限流，直接下载没问题的 ← Wikimedia 走这个 |
+| `upload.wikimedia.org/thumb/.../800px-` | **400 错误**，只接受白名单尺寸，别自己拼 |
+
+### 两个必须处理的坑
+
+**① 死链**：Openverse 索引会过期，Wikimedia 上文件可能已删除（原图 404）。
+脚本把失败图的 id 记进 `cover_dead.json`，下次自动跳过。**重跑同一命令即续传/自愈。**
+
+**② 同图多副本**：不同 image id 可能指向同一张照片（同内容不同文件）。
+用"像素哈希"去重（16×16 缩放到 md5），续传分支也要查重——
+漏了续传那条会反复产生重复，这个 bug 修过一次。
+
+### 命令
+
+```bash
+python fetch_covers.py            # 抓取+分配+下载（可反复跑，自动续传）
+python fetch_covers.py --dry-run  # 只看候选质量
+python fetch_covers.py --refetch  # 重新抓元数据池
+python fetch_covers.py --limit 20 # 只处理前 20 篇
+```
+
+图片存 `data/covers/`，构建时 `build.py` 拷进 `dist/covers/` 并清理孤儿文件，
+所以 `dist/` 永远能由源码重建。
+
 ## 7. ⚠️ 已知隐患（接手者必读）
 
 ### 7.1 `extract_articles.py` 是全量重抽
@@ -302,10 +363,15 @@ B 组（鞋与脚）56 篇里混着 AI 技术、内容营销、电商运营类�
   脚本会打印提醒——这时候重跑加 `--tags` 手动指定。
 - 构建失败会自动停下，不会部署。
 
-### 7.3 排序与"最新文章"
+### 7.3 排序：按日期倒序（已改）
 
-注意排序是「分组 → 标题」，**新文章不会出现在列表第一页**（除非标题排得靠前）。
-若需求变成"首页要看到最新"，需要给 article 加 `date` 字段并改排序。**当前没做。**
+article 有 `date` 字段，**取自源文件 mtime**，全站按日期倒序排，新文章自然在第一页。
+
+⚠️ 但 mtime 不等于真实写作时间。这批 214 篇是批量生成的，86 篇共用同一个时间戳。
+所以 `date` 只能当**排序信号**看，别当"发布历史"解读。显示在页面上的是真实读到的
+文件日期，没有编造。
+
+新文章走 `new_article.py` 导入时，目标文件的 mtime 就是导入那一刻，所以必定排最前。
 
 ### 7.4 中文 slug
 
@@ -343,6 +409,9 @@ B 组（鞋与脚）56 篇里混着 AI 技术、内容营销、电商运营类�
 | 12 | 控制台中文乱码 | Windows GBK | 脚本加 `sys.stdout.reconfigure(encoding='utf-8')` |
 | 13 | Markdown 导入丢列表 | `clean_body()` 只认 `<p>`，`<ul>` 整段被丢 | 补列表抽取 |
 | 14 | 新文章文件名带中文冒号 | 正则只过滤了 ASCII `:` | 补全角标点 |
+| 15 | Flickr 图片全部 429 | 图床 IP 级限流 | 改走 Openverse thumb 端点 |
+| 16 | 部分封面永远下不下来 | Openverse 索引过期，源文件已删 | 死链清单 + 自动换图 |
+| 17 | 多篇文章用了同一张图 | 不同 image id 指向同一照片 | 像素哈希去重，续传分支也要查 |
 
 ---
 
@@ -414,9 +483,10 @@ curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" $B/a/g/b/
 | 项 | 值 |
 |---|---|
 | 页面总数 | 244（1 首页 + 4 分类 + 5 详情 + 8 文章列表 + 214 文章 + 12 标签页） |
+| 文章封面 | 214 张，全部唯一，CC 授权，约 12MB |
 | 文章 | 214 篇，约 36 万字 |
 | 标签 | 40 个词表，12 个建成聚合页 |
-| dist 体积 | 约 2.2MB |
+| dist 体积 | 约 15MB（含 214 张封面） |
 | 主题 | 浅色（可切深色，localStorage 记忆） |
 | git | 有本地仓库，提交到 `2b69ec2` 之后 |
 
@@ -425,8 +495,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" $B/a/g/b/
 1. 绑定自定义域名（改 `data/items.json` 的 `baseUrl` 后重新构建）
 2. 推 GitHub 私有仓库备份
 3. Cloudflare 接 GitHub 自动部署
-4. 文章 `date` 字段 + 按日期排序（让新文章置顶）
-5. 每篇文章底部加「同标签其他文章」3 条内链
+4. 每篇文章底部加「同标签其他文章」3 条内链
 
 ---
 

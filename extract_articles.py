@@ -103,10 +103,15 @@ def parse_one(path: Path, group_id: str, slug: str | None = None) -> dict:
     title = m.group(1).strip() if m else path.stem
     body = clean_body(raw, title)
     paras = re.findall(r"<p>(.*?)</p>", body)
+    # 发布日期取源文件 mtime。这批稿子是批量生成的，mtime 不等于真实写作时间，
+    # 但它能保证「新导入的文章排在前面」——这正是要的排序信号。
+    import datetime
+    mtime = datetime.date.fromtimestamp(path.stat().st_mtime).isoformat()
     return {
         "slug": slug or slugify(path.stem),
         "title": title,
         "group": group_id,
+        "date": mtime,
         "tags": extract_tags(raw),
         "desc": pick_desc(paras, title),
         "paras": len(paras),
@@ -148,9 +153,8 @@ def main() -> None:
     for a in articles:
         (body_dir / f"{a['slug']}.html").write_text(a.pop("_body"), "utf-8")
 
-    # 排序：按分组顺序，组内按标题
-    order = {g: i for i, g in enumerate(GROUPS.values())}
-    articles.sort(key=lambda a: (order[a["group"]], a["title"]))
+    # 排序：日期倒序（新的在前），同日按标题，保证结果稳定
+    articles.sort(key=lambda a: (a["date"], a["title"]), reverse=True)
 
     OUT_JSON.write_text(
         json.dumps(articles, ensure_ascii=False, indent=1) + "\n", "utf-8")

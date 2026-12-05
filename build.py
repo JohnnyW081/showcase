@@ -28,6 +28,8 @@ ROOT = Path(__file__).parent
 DATA = ROOT / "data" / "items.json"
 ARTICLES = ROOT / "data" / "articles.json"
 TAGMAP = ROOT / "data" / "tagmap.json"
+COVERS = ROOT / "data" / "covers.json"
+COVER_DIR = ROOT / "data" / "covers"
 BODIES = ROOT / "data" / "article_bodies"
 DIST = ROOT / "dist"
 
@@ -318,6 +320,9 @@ footer{
   .hd-nav{display:none}
   .hd-actions{gap:8px}
   .hd-theme button{padding:5px 9px;font-size:11.5px}
+  .acard{flex-direction:column;gap:11px}
+  .acard-cv{flex:none;width:100%}
+  .acard-bd{padding:0 4px 4px}
   .grid,.grid.wide{grid-template-columns:1fr;gap:10px;padding:14px 0 32px}
   .card{padding:12px;border-radius:14px;gap:11px}
   .ico{width:88px;height:66px;flex-basis:88px;border-radius:11px;font-size:26px}
@@ -336,10 +341,20 @@ footer{
 /* ---- 文章列表 ---- */
 .alist{display:grid;gap:12px}
 .acard{
-  display:block;padding:20px 22px;text-decoration:none;color:inherit;
+  display:flex;gap:16px;padding:14px;text-decoration:none;color:inherit;
   background:var(--card);border:1px solid var(--card-line);border-radius:16px;
-  transition:.16s;
+  transition:.16s;align-items:flex-start;
 }
+.acard-cv{
+  flex:0 0 184px;aspect-ratio:4/3;border-radius:11px;overflow:hidden;
+  background:var(--inset);
+}
+.acard-cv img{width:100%;height:100%;object-fit:cover;display:block}
+.acard-cv.noimg{
+  background:linear-gradient(135deg,var(--inset),var(--card-line));
+}
+.acard-bd{flex:1;min-width:0;padding:2px 4px 2px 0}
+.acard-dt{color:var(--faint);margin-right:8px}
 @media(hover:hover){
   .acard:hover{background:var(--inset);border-color:var(--line);transform:translateY(-1px)}
 }
@@ -358,6 +373,17 @@ footer{
 }
 a.atag:hover{color:var(--blue-link);border-color:var(--blue-link)}
 .atag.dim{opacity:.6;cursor:default}
+.post-cv{margin:0 0 22px}
+.post-cv img{
+  width:100%;max-width:720px;height:auto;border-radius:14px;display:block;
+  border:1px solid var(--card-line);
+}
+.post-cv figcaption{
+  margin-top:7px;font-size:11.5px;color:var(--faint);
+}
+.post-cv figcaption a{color:var(--blue-link);text-decoration:none}
+.post-cv figcaption a:hover{text-decoration:underline}
+.post-date{color:var(--faint);margin-right:9px}
 .tagbox{
   margin-top:28px;padding-top:18px;border-top:1px solid var(--card-line);
   display:flex;flex-wrap:wrap;gap:7px;align-items:center;
@@ -701,11 +727,18 @@ TAG_PAGE_MIN = 5   # 标签页至少这么多篇才建，否则是重复内容
 
 def article_card(a: dict, base: str = "../") -> str:
     tags = "".join(f'<span class="atag">{e(x)}</span>' for x in a["tags"][:3])
+    cv = cover_map.get(a["slug"])
+    img = (f'<div class="acard-cv"><img src="{base}{cv["file"]}" alt="" '
+           f'loading="lazy" width="720" height="540"></div>') if cv else           '<div class="acard-cv noimg"></div>'
+    dt = (f'<span class="acard-dt">{human_date(a["date"])}</span>'
+          if a.get("date") else "")
     return f"""<a class="acard" href="{base}a/{e(a["slug"])}" data-group="{e(a["group"])}">
+{img}<div class="acard-bd">
 <div class="acard-t">{e(a["title"])}</div>
 <p class="acard-d">{e(a["desc"])}</p>
 <div class="acard-f"><span class="acard-g">{e(ARTICLE_GROUPS.get(a["group"], ""))}</span>
-{tags}<span class="acard-n">{a["chars"]} 字</span></div>
+{tags}<span class="acard-n">{dt}{a["chars"]} 字</span></div>
+</div>
 </a>"""
 
 
@@ -818,6 +851,23 @@ def build_article(a: dict, cats: list[dict]) -> str:
         cls = "neigh" if (prev_a and next_a) else "neigh one"
         nb = f'<nav class="{cls}">{pv}{nx}</nav>'
 
+    cv = cover_map.get(a["slug"])
+    if cv:
+        credit = " · ".join(x for x in (cv.get("credit"), cv.get("license")) if x)
+        cover_html = (
+            f'<figure class="post-cv"><img src="../{cv["file"]}" alt="" '
+            f'width="720" height="540" fetchpriority="high">'
+            + (f'<figcaption>图：{e(credit)}'
+               + (f' / <a href="{e(cv["source"])}" target="_blank" '
+                  f'rel="noopener nofollow">来源</a>' if cv.get("source") else "")
+               + '</figcaption>' if credit else '')
+            + '</figure>')
+        og_img = cv["file"]
+    else:
+        cover_html, og_img = "", ""
+    date_html = (f'<span class="post-date">{human_date(a["date"])}</span>'
+                 if a.get("date") else "")
+
     body = (
         header("../", cats, current="write")
         + f"""<div class="wrap"><article class="post">
@@ -827,7 +877,8 @@ def build_article(a: dict, cats: list[dict]) -> str:
 <span aria-current="page">{e(a["title"])}</span>
 </nav>
 <h1>{e(a["title"])}</h1>
-<div class="post-meta">{tags}<span class="acard-n">{a["chars"]} 字</span></div>
+<div class="post-meta">{tags}<span class="acard-n">{date_html}{a["chars"]} 字</span></div>
+{cover_html}
 <div class="post-body">
 {body_html}
 </div>
@@ -841,7 +892,7 @@ def build_article(a: dict, cats: list[dict]) -> str:
     )
     return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
                 base="../", path=f"a/{a['slug']}",
-                keywords=",".join(atags))
+                keywords=",".join(atags), image=og_img)
 
 
 def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
@@ -911,6 +962,15 @@ def write_readme(items: list[dict], cats: list[dict]) -> None:
 ```bash
 python build.py
 python serve.py 8123
+```
+
+## 文章封面
+
+封面存在 `data/covers/`，映射和署名在 `data/covers.json`，都由 `fetch_covers.py` 生成。
+图源只用 CC 授权（Openverse），页面上标注作者与许可。
+
+```bash
+python fetch_covers.py    # 可反复跑，自动续传、自动跳过死链
 ```
 
 ## 部署到 Cloudflare Workers
@@ -1072,11 +1132,12 @@ ARTICLE_GROUPS = {
 SITE: dict = {}
 articles_all: list[dict] = []
 tag_map: dict = {"tags": {}, "by_article": {}}
+cover_map: dict = {}
 items_all: list[dict] = []
 
 
 def main() -> None:
-    global items_all, articles_all, tag_map
+    global items_all, articles_all, tag_map, cover_map
     if not DATA.exists():
         raise SystemExit(f"缺少数据文件：{DATA}")
 
@@ -1110,6 +1171,18 @@ def main() -> None:
     (DIST / "assets" / "site.js").write_text(JS, "utf-8")
     shutil.copy2(DATA, DIST / "data" / "items.json")
 
+    # 封面：data/covers/*.webp -> dist/covers/（保证 dist 可由源码重建）
+    if COVER_DIR.is_dir():
+        dst_cv = DIST / "covers"
+        dst_cv.mkdir(parents=True, exist_ok=True)
+        n_cv = 0
+        for f in COVER_DIR.glob("*.webp"):
+            tgt = dst_cv / f.name
+            if not tgt.exists() or tgt.stat().st_mtime < f.stat().st_mtime:
+                shutil.copy2(f, tgt)
+            n_cv += 1
+        print(f"   封面：{n_cv} 张")
+
     # 缩略图：只输出压缩后的 webp，不拷原图（原图几 MB，纯浪费带宽）
     import optimize_thumbs
     n = optimize_thumbs.optimize()
@@ -1121,6 +1194,8 @@ def main() -> None:
         articles_all = json.loads(ARTICLES.read_text("utf-8"))
         if TAGMAP.exists():
             tag_map.update(json.loads(TAGMAP.read_text("utf-8")))
+        if COVERS.exists():
+            cover_map.update(json.loads(COVERS.read_text("utf-8")))
 
     (DIST / "index.html").write_text(build_index(cats, items), "utf-8")
     for c in cats:
@@ -1202,10 +1277,19 @@ def main() -> None:
                 if v["count"] >= TAG_PAGE_MIN:
                     urls.append(f"t/{urllib.parse.quote(tg)}")
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
-              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+              ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
         for u in urls:
             loc = site_url + ("/" + u if u else "/")
-            sm.append(f"<url><loc>{loc}</loc></url>")
+            body = f"<loc>{loc}</loc>"
+            # 文章页附封面图，帮搜索引擎建立图文关联
+            if u.startswith("a/") and u.count("/") == 1:
+                cv = cover_map.get(u[2:])
+                if cv:
+                    body += ("<image:image><image:loc>"
+                             + site_url + "/" + cv["file"]
+                             + "</image:loc></image:image>")
+            sm.append(f"<url>{body}</url>")
         sm.append("</urlset>")
         (DIST / "sitemap.xml").write_text(chr(10).join(sm), "utf-8")
         robots = ("User-agent: *" + chr(10) + "Allow: /" + chr(10)
@@ -1225,6 +1309,13 @@ def main() -> None:
              f" + {len(list(DIST.glob('t/*/index.html')))} 标签页"
              if articles_all else "")
           + f" = {total_pages}")
+    # 清理孤儿封面：映射里没有的 webp 直接删，避免 dist 越滚越大
+    if cover_map and (DIST / "covers").is_dir():
+        keep = {Path(v["file"]).name for v in cover_map.values()}
+        for f in (DIST / "covers").glob("*.webp"):
+            if f.name not in keep:
+                f.unlink()
+
     check_output()
     print(f"   预览：cd {DIST} && python -m http.server 8099")
     write_deploy_files()

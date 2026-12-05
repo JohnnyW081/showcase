@@ -224,10 +224,9 @@ def main() -> None:
     BODIES.mkdir(parents=True, exist_ok=True)
     (BODIES / f"{slug}.html").write_text(body, "utf-8")
 
-    # 3. 并入索引，保持「分组顺序 + 组内标题」的既有排法
-    order = {g: i for i, g in enumerate(ex.GROUPS.values())}
+    # 3. 并入索引，按日期倒序（新文章 mtime 最新，自然排到第一页）
     arts.append(item)
-    arts.sort(key=lambda x: (order.get(x["group"], 9), x["title"]))
+    arts.sort(key=lambda x: (x.get("date", ""), x["title"]), reverse=True)
     ARTICLES.write_text(
         json.dumps(arts, ensure_ascii=False, indent=1) + "\n", "utf-8")
     print(f"\n[OK] 索引已更新：{len(arts)} 篇（本次 +1）")

@@ -16,6 +16,15 @@ python build.py
 python serve.py 8123
 ```
 
+## 文章封面
+
+封面存在 `data/covers/`，映射和署名在 `data/covers.json`，都由 `fetch_covers.py` 生成。
+图源只用 CC 授权（Openverse），页面上标注作者与许可。
+
+```bash
+python fetch_covers.py    # 可反复跑，自动续传、自动跳过死链
+```
+
 ## 部署到 Cloudflare Workers
 
 1. 推到 GitHub
