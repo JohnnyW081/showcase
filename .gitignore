@@ -3,3 +3,8 @@ preview-*.png
 ref-*.png
 __pycache__/
 .env
+
+_*.py
+_mt.png
+_s[0-9].png
+_m[0-9].png
