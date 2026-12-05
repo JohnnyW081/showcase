@@ -97,7 +97,13 @@ header{
 }
 header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 .hd-left{min-width:0}
-.hd-title{font-size:18px;font-weight:650;letter-spacing:-.02em;line-height:1.25}
+.hd-title{
+  font-size:18px;font-weight:650;letter-spacing:-.02em;line-height:1.25;
+  color:inherit;text-decoration:none;display:inline-block;transition:.15s;
+}
+.hd-title:hover{color:var(--blue-link)}
+.hd-back{margin-right:7px;color:var(--faint);font-weight:400;transition:.15s}
+.hd-title:hover .hd-back{color:var(--blue-link);transform:translateX(-2px);display:inline-block}
 .hd-sub{
   color:var(--muted);font-size:11.5px;margin-top:3px;
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;
@@ -241,11 +247,14 @@ header .wrap{position:relative;display:flex;align-items:center;gap:16px}
 
 /* ---------- 详情页 ---------- */
 .detail{padding:32px 0 56px;max-width:820px}
-.back{
-  display:inline-flex;align-items:center;gap:6px;font-size:12.5px;
-  color:var(--muted);margin-bottom:22px;
+.crumb{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  font-size:12.5px;color:var(--muted);margin:2px 0 20px;
 }
-.back:hover{color:var(--blue-link)}
+.crumb a{color:var(--blue-link);text-decoration:none;transition:.15s}
+.crumb a:hover{text-decoration:underline}
+.crumb i{color:var(--faint);font-style:normal;opacity:.55}
+.crumb span{color:var(--text);font-weight:500}
 .detail-head{display:flex;gap:18px;align-items:flex-start;margin-bottom:20px}
 .detail-head .ico{width:200px;height:150px;flex-basis:200px;border-radius:16px;font-size:44px}
 .detail-head h1{
@@ -369,15 +378,17 @@ def page(title: str, desc: str, body: str, base: str = "",
 
 
 def header(base: str, cats: list[dict], current: str = "", sub_total: int = 0) -> str:
+    # 内页（base 非空）在标题前加箭头，让「能点回首页」这件事一眼可见
+    home_hint = '<span class="hd-back" aria-hidden="true">←</span>' if base else ""
     nav = "".join(
-        f'<a href="{base}index.html#{e(c["id"])}"'
+        f'<a href="{base or "."}#{e(c["id"])}"'
         f'{" aria-current=\"page\"" if c["id"] == current else ""}>{e(c["name"])}</a>'
         for c in cats
     )
     total = sum(c.get("_n", 0) for c in cats)
     return f"""<header><div class="wrap">
 <div class="hd-left">
-<div class="hd-title">{e(SITE["name"])}</div>
+<a class="hd-title" href="{base or '.'}" title="回到首页">{home_hint}{e(SITE["name"])}</a>
 <div class="hd-sub">由 build.py 生成<span>·</span>
 <span class="live"><i class="dot"></i>{sub_total or total} 个项目在架</span></div>
 </div>
@@ -512,6 +523,10 @@ def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
 <section class="controls">
 <input class="search" id="q" type="search" placeholder="在{e(cat["name"])}里搜索">
 </section>
+<nav class="crumb" aria-label="面包屑">
+<a href="..">首页</a><i>/</i>
+<span aria-current="page">{e(cat["name"])}</span>
+</nav>
 <div class="sec"><h2>{e(cat["name"])}</h2>
 <span class="n">{len(items)} 个 · {e(cat.get("desc") or "")}</span></div>
 <div class="grid wide">{cards}</div>{empty}
@@ -545,7 +560,11 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
     body = (
         header("../", cats)
         + f"""<div class="wrap"><div class="detail">
-<a class="back" href="../c/{e(cat["id"])}">← 返回{e(cat["name"])}</a>
+<nav class="crumb" aria-label="面包屑">
+<a href="..">首页</a><i>/</i>
+<a href="../c/{e(cat["id"])}">{e(cat["name"])}</a><i>/</i>
+<span aria-current="page">{e(it["title"])}</span>
+</nav>
 <div class="detail-head">
 {icon_html(it, "../")}
 <div>
