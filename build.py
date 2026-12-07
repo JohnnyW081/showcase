@@ -20,6 +20,9 @@ from datetime import date
 from html import escape
 from pathlib import Path
 
+import lab_index
+import lab_page
+
 # Windows 控制台默认 GBK，直接 print 中文/emoji 会炸
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -454,7 +457,8 @@ a.atag:hover{color:var(--blue-link);border-color:var(--blue-link)}
 
 
 def page(title: str, desc: str, body: str, base: str = "",
-         path: str = "", image: str = "", keywords: str = "") -> str:
+         path: str = "", image: str = "", keywords: str = "",
+         body_class: str = "") -> str:
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url:
         full = site_url + ("/" + path.lstrip("/") if path else "/")
@@ -495,7 +499,7 @@ def page(title: str, desc: str, body: str, base: str = "",
 }})();
 </script>
 </head>
-<body>
+<body{f' class="{body_class}"' if body_class else ""}>
 {body}
 <script src="{base}assets/site.js" defer></script>
 </body>
@@ -606,6 +610,18 @@ def decorate(items: list[dict], cats: list[dict]) -> None:
                 it.get("type", ""), "")
 
 
+def art_year() -> str:
+    """最新文章年份，用于侧栏顶部标记。"""
+    return (articles_all[0].get("date", "")[:4] if articles_all else "")
+
+
+def tag_counts_now() -> dict[str, int]:
+    """标签 -> 篇数。内页外壳的“索引”栏要用。"""
+    if not tag_map:
+        return {}
+    return {k: v["count"] for k, v in tag_map["tags"].items()}
+
+
 def build_index(cats: list[dict], items: list[dict]) -> str:
     by_cat = {c["id"]: [i for i in items if i["category"] == c["id"]] for c in cats}
     for c in cats:
@@ -658,24 +674,21 @@ def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
     cards = "".join(card_html(i, f"../p/{e(i['id'])}", base="../") for i in items)
     empty = ('<p style="color:var(--faint);padding:8px 0 30px">这个分类还没东西。</p>'
              if not items else "")
-    body = (
-        header("../", cats, current=cat["id"])
-        + f"""<div class="wrap">
-<section class="controls">
-<input class="search" id="q" type="search" placeholder="在{e(cat["name"])}里搜索">
-</section>
-<nav class="crumb" aria-label="面包屑">
+    main = f"""<nav class="crumb" aria-label="面包屑">
 <a href="..">首页</a><i>/</i>
 <span aria-current="page">{e(cat["name"])}</span>
 </nav>
+<section class="controls">
+<input class="search" id="q" type="search" placeholder="在{e(cat["name"])}里搜索">
+</section>
 <div class="sec"><h2>{e(cat["name"])}</h2>
 <span class="n">{len(items)} 个 · {e(cat.get("desc") or "")}</span></div>
-<div class="grid wide">{cards}</div>{empty}
-</div>"""
-        + footer("../", cats)
-    )
+<div class="grid wide">{cards}</div>{empty}"""
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, cat["id"], main, base="../",
+                               articles_year=art_year())
     return page(f'{cat["name"]} · {SITE["name"]}', cat.get("desc") or "", body,
-                base="../", path=f"c/{cat['id']}")
+                base="../", path=f"c/{cat['id']}", body_class="lab-body")
 
 
 def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
@@ -703,14 +716,12 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
            f'rel="noopener">看源码</a>') if it.get("repo") else ""
     wip = '<span class="pill wip">进行中</span>' if it.get("status") == "wip" else ""
 
-    body = (
-        header("../", cats)
-        + f"""<div class="wrap"><div class="detail">
-<nav class="crumb" aria-label="面包屑">
+    main = f"""<nav class="crumb" aria-label="面包屑">
 <a href="..">首页</a><i>/</i>
 <a href="../c/{e(cat["id"])}">{e(cat["name"])}</a><i>/</i>
 <span aria-current="page">{e(it["title"])}</span>
 </nav>
+<div class="detail">
 <div class="detail-head">
 {icon_html(it, "../")}
 <div>
@@ -718,17 +729,19 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
 <p class="sub">{e(it.get("tags_line") or "")}</p>
 </div>
 </div>
-<p style="color:var(--muted);font-size:13px;margin:0">{e(it.get("desc") or "")}</p>
+<p style="color:var(--muted);font-size:13.5px;line-height:1.8;margin:0;max-width:66ch">{e(it.get("desc") or "")}</p>
 <div class="actions">{btn}{src}</div>
 {block}
 <div class="body">{e(it.get("detail") or "").strip()}</div>
-</div></div>"""
-        + footer("../", cats)
-    )
+</div>"""
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, it["category"], main, base="../",
+                               articles_year=art_year())
     img = it.get("thumb", "")
     return page(f'{it["title"]} · {SITE["name"]}', it.get("desc") or "", body,
                 base="../", path=f"p/{it['id']}",
-                image=(img.rsplit(".", 1)[0] + ".webp") if img else "")
+                image=(img.rsplit(".", 1)[0] + ".webp") if img else "",
+                body_class="lab-body")
 
 
 
@@ -803,10 +816,8 @@ def build_articles(page_no: int, total_pages: int, arts: list[dict],
     gname = "文章创作" if group == "all" else ARTICLE_GROUPS.get(group, "")
     total_n = len(articles_all) if group == "all" else counts.get(group, 0)
 
-    body = (
-        header(base, cats, current="write")
-        + f"""<div class="wrap">
-<nav class="crumb" aria-label="面包屑">
+    main = (
+        f"""<nav class="crumb" aria-label="面包屑">
 <a href="{root or "."}">首页</a><i>/</i>"""
         + ('<span aria-current="page">文章创作</span>' if group == "all" else
            f'<a href="{root}a">文章创作</a><i>/</i><span aria-current="page">{e(gname)}</span>')
@@ -821,17 +832,18 @@ def build_articles(page_no: int, total_pages: int, arts: list[dict],
 </section>
 <p class="pgnote">第 {start}–{end} 篇，共 {total_n} 篇</p>
 <div class="alist" id="alist">{cards}</div>
-<nav class="pager">{pager}</nav>
-</div>"""
-        + footer(base, cats)
+<nav class="pager">{pager}</nav>"""
     )
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, "write", main, base=base,
+                               articles_year=art_year())
     ttl = "文章创作" if group == "all" else f'{gname} · 文章创作'
     path = "a" if group == "all" and page_no == 1 else (
         f"a/{page_no}" if group == "all" else
         f"a/g/{group}" + ("" if page_no == 1 else f"/{page_no}"))
     return page(f'{ttl} · {SITE["name"]}',
                 f'{len(articles_all)} 篇关于鞋履、丝袜与穿搭的观察与选购记录',
-                body, base=base, path=path)
+                body, base=base, path=path, body_class="lab-body")
 
 
 def build_article(a: dict, cats: list[dict]) -> str:
@@ -881,9 +893,7 @@ def build_article(a: dict, cats: list[dict]) -> str:
     date_html = (f'<span class="post-date">{human_date(a["date"])}</span>'
                  if a.get("date") else "")
 
-    body = (
-        header("../", cats, current="write")
-        + f"""<div class="wrap"><article class="post">
+    main = f"""<article class="post">
 <nav class="crumb" aria-label="面包屑">
 <a href="..">首页</a><i>/</i>
 <a href="..">文章创作</a><i>/</i>
@@ -900,12 +910,13 @@ def build_article(a: dict, cats: list[dict]) -> str:
 <span class="tb-title">相关标签</span>
 {tags}
 </div>
-</article></div>"""
-        + footer("../", cats)
-    )
+</article>"""
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, "write", main, base="../",
+                               articles_year=art_year())
     return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
                 base="../", path=f"a/{a['slug']}",
-                keywords=",".join(atags), image=og_img)
+                keywords=",".join(atags), image=og_img, body_class="lab-body")
 
 
 def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
@@ -926,9 +937,7 @@ def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
         f'{e(x)}<i>{tag_map["tags"][x]["count"]}</i></a>' for x in sibs)
 
     q = urllib.parse.quote(tag)
-    body = (
-        header("../../", cats, current="write")
-        + f"""<div class="wrap">
+    main = f"""
 <nav class="crumb" aria-label="面包屑">
 <a href="../..">首页</a><i>/</i>
 <a href="../../a/">文章创作</a><i>/</i>
@@ -943,11 +952,12 @@ def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
 <div class="alist" id="alist">{cards}</div>
 {f'<div class="tagbox"><span class="tb-title">相关标签</span>{sib_html}</div>' if sib_html else ''}
 </div>"""
-        + footer("../../", cats)
-    )
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, "write", main, base="../../",
+                               articles_year=art_year())
     return page(f'{tag} · 文章创作 · {SITE["name"]}',
                 f'{len(arts)} 篇关于{tag}的文章，鞋履与穿搭的观察记录。',
-                body, base="../../", path=f"t/{tag}", keywords=tag)
+                body, base="../../", path=f"t/{tag}", keywords=tag, body_class="lab-body")
 
 
 def write_deploy_files() -> None:
@@ -1027,19 +1037,20 @@ python fetch_covers.py    # 可反复跑，自动续传、自动跳过死链
 
 
 JS = r"""
-// 主题切换
+// 主题切换。两套按钮容器：内页用 .hd-theme，首页分栏用 .lab-theme
+var THEME_SEL = '.hd-theme button, .lab-theme button';
 (function () {
   var cur = document.documentElement.dataset.theme || 'light';
-  document.querySelectorAll('.hd-theme button').forEach(function (b) {
+  document.querySelectorAll(THEME_SEL).forEach(function (b) {
     b.classList.toggle('active', b.dataset.th === cur);
   });
 })();
-document.querySelectorAll('.hd-theme button').forEach(function (b) {
+document.querySelectorAll(THEME_SEL).forEach(function (b) {
   b.addEventListener('click', function () {
     var t = b.dataset.th;
     document.documentElement.dataset.theme = t;
-    document.querySelectorAll('.hd-theme button').forEach(function (x) {
-      x.classList.toggle('active', x === b);
+    document.querySelectorAll(THEME_SEL).forEach(function (x) {
+      x.classList.toggle('active', x.dataset.th === t);
     });
     try { localStorage.setItem('theme', t); } catch (e) {}
   });
@@ -1054,7 +1065,7 @@ document.querySelectorAll('.hd-theme button').forEach(function (b) {
 
   function apply() {
     var kw = (q.value || '').trim().toLowerCase();
-    document.querySelectorAll('#feed .card').forEach(function (card) {
+    document.querySelectorAll('#feed [data-cat]').forEach(function (card) {
       var txt = (card.textContent || '').toLowerCase();
       var hitKw = !kw || txt.indexOf(kw) !== -1;
       var hitCat = active === 'all' || card.dataset.cat === active;
@@ -1064,9 +1075,10 @@ document.querySelectorAll('.hd-theme button').forEach(function (b) {
 
   if (filter) {
     filter.addEventListener('click', function (ev) {
-      var b = ev.target.closest('.chip');
-      if (!b) return;
-      filter.querySelectorAll('.chip').forEach(function (x) {
+      // 不绑 .chip 类：首页的筛选按钮是无样式的裸 button，靠 .active 表达选中
+      var b = ev.target.closest('[data-cat]');
+      if (!b || !filter.contains(b)) return;
+      filter.querySelectorAll('[data-cat]').forEach(function (x) {
         x.classList.toggle('active', x === b);
       });
       active = b.dataset.cat;
@@ -1180,7 +1192,9 @@ def main() -> None:
     for sub in ("p", "c", "assets", "data"):
         (DIST / sub).mkdir(parents=True, exist_ok=True)
 
-    (DIST / "assets" / "site.css").write_text(BASE_CSS, "utf-8")
+    (DIST / "assets" / "site.css").write_text(
+        BASE_CSS + chr(10) + lab_page.LAB_CSS + chr(10) + lab_page.LAB_PAGES_CSS,
+        "utf-8")
     (DIST / "assets" / "site.js").write_text(JS, "utf-8")
     shutil.copy2(DATA, DIST / "data" / "items.json")
 
@@ -1210,7 +1224,10 @@ def main() -> None:
         if COVERS.exists():
             cover_map.update(json.loads(COVERS.read_text("utf-8")))
 
-    (DIST / "index.html").write_text(build_index(cats, items), "utf-8")
+    tag_counts = {t_: v["count"] for t_, v in tag_map["tags"].items()} if tag_map else {}
+    (DIST / "index.html").write_text(
+        lab_index.build_lab_index(SITE, cats, items, articles_all, tag_counts,
+                                  TAG_PAGE_MIN, page, thumb_version), "utf-8")
     for c in cats:
         if c["id"] == "write":      # 文章有自己的列表页（dist/a），不建空分类页
             continue
