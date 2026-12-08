@@ -13,9 +13,34 @@ def _d(iso: str) -> str:
     return (iso or "").replace("-", ".")
 
 
+def lang_switch(base: str, current: str = "zh-CN", zh_path: str = "",
+                pairs: set[str] | None = None) -> str:
+    """中/英切换。当前语言渲染成不可点的 span，避免点自己刷新。
+
+    base：回站根的相对前缀；zh_path：当前页在中文站的相对路径（不带 .html）；
+    pairs：有英文对应页的路径集合 —— 显式传入，不跨模块读全局
+    （跨模块读 build.EN 时会在导入时序上拿到空值，踩过一次）。
+    """
+    p = zh_path.strip("/")
+    if pairs and p and p in pairs:
+        # 文章归档 /en/a 的实际落点是 /en/a/（目录下有 index.html），
+        # 少写斜杠会多一次 307，链接直接给最终地址
+        en_href = base + "en/" + p + ("/" if p == "a" else "")
+    else:
+        en_href = base + "en/"
+    zh_href = base or "./"
+    zs = ('<span class="lg-on" aria-current="true">中文</span>'
+          if current.startswith("zh") else
+          f'<a href="{zh_href}">中文</a>')
+    es = ('<span class="lg-on" aria-current="true">EN</span>'
+          if current == "en" else f'<a href="{en_href}">EN</a>')
+    return f'<div class="lab-lang">{zs}<i>/</i>{es}</div>'
+
+
 def build_lab_index(site: dict, cats: list[dict], items: list[dict],
                     articles: list[dict], tag_counts: dict[str, int],
-                    tag_page_min: int, page, thumb_version) -> str:
+                    tag_page_min: int, page, thumb_version,
+                    pairs: set[str] | None = None) -> str:
     """V3：左侧固定栏 + 右侧滚动画廊。
 
     编号是真实序号（记录 #214 倒序），供定位不供装饰。
@@ -81,6 +106,7 @@ def build_lab_index(site: dict, cats: list[dict], items: list[dict],
 <p class="lab-lead">{len(items)} 件作品<br>{n_art} 篇记录</p>
 <nav class="lab-nav">{nav_html}</nav>
 <div class="lab-side-foot">
+{lang_switch("", "zh-CN", "", pairs)}
 <p class="h">索引</p>
 <div class="lab-tgs">{tag_html}</div>
 <div class="lab-theme">
@@ -123,7 +149,8 @@ def build_lab_index(site: dict, cats: list[dict], items: list[dict],
 def lab_shell(site: dict, cats: list[dict], n_art: int,
               tag_counts: dict[str, int], tag_page_min: int,
               current: str, main_html: str, base: str = "",
-              articles_year: str = "") -> str:
+              articles_year: str = "", zh_path: str = "",
+              pairs: set[str] | None = None) -> str:
     """把任意页面内容包进「分栏」外壳。
 
     base 是回站根的相对前缀（"" / "../" / "../../"），左栏链接都用它拼。
@@ -157,6 +184,7 @@ def lab_shell(site: dict, cats: list[dict], n_art: int,
 <p class="lab-lead">{len([c for c in cats])} 个分类<br>{n_art} 篇记录</p>
 <nav class="lab-nav">{"".join(nav)}</nav>
 <div class="lab-side-foot">
+{lang_switch(base, "zh-CN", zh_path, pairs)}
 <p class="h">索引</p>
 <div class="lab-tgs">{tag_html}</div>
 <div class="lab-theme">

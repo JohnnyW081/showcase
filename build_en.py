@@ -18,18 +18,26 @@ def _d(iso: str) -> str:
 
 
 def shell(site_en: dict, cats: list[dict], n_items: int, n_art: int,
-          current: str, main_html: str, base: str, ui) -> str:
+          current: str, main_html: str, base: str, ui,
+          zh_path: str = "") -> str:
     """英文版分栏外壳。结构照搬 lab_shell，文案全走 ui()。
 
     base：回中文站根的相对前缀，英文页在 /en/ 下一层，所以至少 "../../"。
     """
+    # base 语义：本页回到「中文站根」的相对前缀。
+    #   /en/index.html  -> "../"
+    #   /en/p/x.html    -> "../../"
+    # 英文站内部链接 = base + "en/"
     def url(p: str) -> str:
-        # base 已带尾斜杠时不要再补 "/"，否则 /en/ 会拼出 ../../a 这种双斜杠
-        b = base if base.endswith("/") else (base + "/" if base else "./")
-        return b + p if p else "./"
+        return base + p if p else base
 
     def en_url(p: str) -> str:
-        return (("./" if not base else "../") if base else "./") + p if p else "./"
+        return base + "en/" + p if p else base + "en/"
+
+    # 回中文版的链接：base 已指向中文站根，再拼对应中文路径。
+    # 目录类（a）的落点带尾斜杠，少写会多一次 307。
+    z = (zh_path or "").strip("/")
+    zh_link = base + (z + ("/" if z == "a" else "") if z else "")
 
     nav = []
     for c in cats:
@@ -47,9 +55,8 @@ def shell(site_en: dict, cats: list[dict], n_items: int, n_art: int,
 <p class="lab-lead">{n_items} {ui("ui.unit_projects")}<br>{n_art} {ui("ui.unit_records")}</p>
 <nav class="lab-nav">{"".join(nav)}</nav>
 <div class="lab-side-foot">
-<p class="h">{ui("ui.language")}</p>
-<div class="lab-tgs">
-<a href="{url("")}" title="{ui("ui.lang_switch_title")}">{ui("ui.lang_switch")} →</a>
+<div class="lab-lang">
+<a href="{zh_link}" title="{ui("ui.lang_switch_title")}">中文</a><i>/</i><span class="lg-on" aria-current="true">EN</span>
 </div>
 <div class="lab-theme">
 <button data-th="light">{ui("ui.theme_light")}</button>
@@ -116,7 +123,10 @@ def build_index(cats: list[dict], items: list[dict], articles: list[dict],
 </div>"""
 
     tip = f'{site_en["name"]} · {site_en["tagline"]}'
-    main = shell(site_en, cats, len(items), n_art, "", body, "../../", ui)
+    # /en/ 首页回中文站根
+    # /en/index.html 在 dist/en/ 下一层，回站根只需 ../
+    main = shell(site_en, cats, len(items), n_art, "", body, "../", ui,
+                 zh_path="")
     return page(tip, site_en["tagline"], main, base="../", path="en",
                 lang="en", body_class="lab-body", alt_path="")
 
@@ -138,7 +148,7 @@ def build_category(cat: dict, cats: list[dict], items: list[dict],
 <span class="n">{len(items)} · {e(cat.get("desc") or "")}</span></div>
 <div class="grid wide">{cards}</div>{empty}"""
     main = shell(site_en, cats, n_items_total or len(items), len(articles),
-                 cat["id"], body, "../../", ui)
+                 cat["id"], body, "../../", ui, zh_path=f"c/{cat['id']}")
     return page(f'{cat["name"]} · {site_en["name"]}', cat.get("desc") or "",
                 main, base="../../", path=f"en/c/{cat['id']}", lang="en", body_class="lab-body",
                 alt_path=f"c/{cat['id']}")
@@ -216,7 +226,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict], articles: list[dict],
 <div class="body">{e(it.get("detail") or "").strip()}</div>
 </div>"""
     main = shell(site_en, cats, n_items_total or len(cats), len(articles),
-                 it["category"], body, "../../", ui)
+                 it["category"], body, "../../", ui, zh_path=f"p/{it['id']}")
     return page(f'{it["title"]} · {site_en["name"]}', it.get("desc") or "",
                 main, base="../../", path=f"en/p/{it['id']}", lang="en", body_class="lab-body",
                 alt_path=f"p/{it['id']}")
@@ -235,7 +245,8 @@ def build_archive(articles: list[dict], cats: list[dict], site_en: dict,
 </div>
 <p style="color:var(--faint);font-size:12.5px;line-height:1.9;margin:18px 0 0;max-width:68ch">{ui("ui.archive_note")}</p>
 </div>"""
-    main = shell(site_en, cats, n_items_total, n, "write", body, base, ui)
+    main = shell(site_en, cats, n_items_total, n, "write", body, base, ui,
+                 zh_path="a")
     return page(f'{ui("ui.archive_title")} · {site_en["name"]}',
                 ui("ui.archive_desc"), main, base="../../", path="en/a",
                 lang="en", body_class="lab-body", alt_path="a")

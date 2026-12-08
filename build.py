@@ -106,6 +106,21 @@ def en_cats(cats: list[dict]) -> list[dict]:
     return out
 
 
+def en_pairs() -> set[str]:
+    """哪些中文页在 /en/ 下有对应页。语言切换按钮据此决定跳对应页还是英文首页。
+
+    没做英文版的页面（文章、标签页、分页）不该跳到自己造出来的 /en/a/xxx —— 那里不存在。
+    """
+    if not EN:
+        return set()
+    pairs = {""}
+    pairs |= {f"c/{c['id']}" for c in SITE.get("categories", [])
+              if c["id"] != "write"}
+    pairs |= {f"p/{i['id']}" for i in items_all}
+    pairs.add("a")          # 文章归档说明页
+    return pairs
+
+
 def hreflang_block(path: str) -> str:
     """输出 <link rel=alternate hreflang>。
 
@@ -117,13 +132,15 @@ def hreflang_block(path: str) -> str:
     if not site_url:
         return ""
     p = path.strip("/")
+    # 目录类路径（a）的实际落点带尾斜杠，hreflang 写最终 URL 省一跳
+    tail = "/" if p == "a" else ""
     rows = []
     for lang, prefix in LANGS.items():
-        rel = prefix + p
+        rel = prefix + p + tail
         rows.append(f'<link rel="alternate" hreflang="{lang}" '
                     f'href="{e(site_url + "/" + rel)}">')
     rows.append(f'<link rel="alternate" hreflang="x-default" '
-                f'href="{e(site_url + "/" + p)}">')
+                f'href="{e(site_url + "/" + (p + tail if p else ""))}">')
     return chr(10).join(rows)
 
 
@@ -772,7 +789,8 @@ def build_category(cat: dict, cats: list[dict], items: list[dict]) -> str:
 <div class="grid wide">{cards}</div>{empty}"""
     body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
                                TAG_PAGE_MIN, cat["id"], main, base="../",
-                               articles_year=art_year())
+                               articles_year=art_year(),
+                               zh_path=f"c/{cat['id']}", pairs=en_pairs())
     return page(f'{cat["name"]} · {SITE["name"]}', cat.get("desc") or "", body,
                 base="../", path=f"c/{cat['id']}", body_class="lab-body")
 
@@ -822,7 +840,8 @@ def build_detail(it: dict, cat: dict, cats: list[dict]) -> str:
 </div>"""
     body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
                                TAG_PAGE_MIN, it["category"], main, base="../",
-                               articles_year=art_year())
+                               articles_year=art_year(),
+                               zh_path=f"p/{it['id']}", pairs=en_pairs())
     img = it.get("thumb", "")
     return page(f'{it["title"]} · {SITE["name"]}', it.get("desc") or "", body,
                 base="../", path=f"p/{it['id']}",
@@ -920,13 +939,14 @@ def build_articles(page_no: int, total_pages: int, arts: list[dict],
 <div class="alist" id="alist">{cards}</div>
 <nav class="pager">{pager}</nav>"""
     )
-    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
-                               TAG_PAGE_MIN, "write", main, base=base,
-                               articles_year=art_year())
     ttl = "文章创作" if group == "all" else f'{gname} · 文章创作'
     path = "a" if group == "all" and page_no == 1 else (
         f"a/{page_no}" if group == "all" else
         f"a/g/{group}" + ("" if page_no == 1 else f"/{page_no}"))
+    body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
+                               TAG_PAGE_MIN, "write", main, base=base,
+                               articles_year=art_year(),
+                               zh_path=path, pairs=en_pairs())
     # 只有第 1 页「全部」有英文对应（/en/a 归档说明页）。其余分页/分组页
     # 没有英文版，必须 alt_path=False，否则 hreflang 指向 404。
     pair = EN and group == "all" and page_no == 1
@@ -1006,7 +1026,8 @@ def build_article(a: dict, cats: list[dict]) -> str:
 </article>"""
     body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
                                TAG_PAGE_MIN, "write", main, base="../",
-                               articles_year=art_year())
+                               articles_year=art_year(),
+                               zh_path=f"a/{a['slug']}", pairs=en_pairs())
     return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
                 base="../", path=f"a/{a['slug']}",
                 keywords=",".join(atags), image=og_img, body_class="lab-body",
@@ -1048,7 +1069,8 @@ def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
 </div>"""
     body = lab_index.lab_shell(SITE, cats, len(articles_all), tag_counts_now(),
                                TAG_PAGE_MIN, "write", main, base="../../",
-                               articles_year=art_year())
+                               articles_year=art_year(),
+                               zh_path=f"t/{tag}", pairs=en_pairs())
     return page(f'{tag} · 文章创作 · {SITE["name"]}',
                 f'{len(arts)} 篇关于{tag}的文章，鞋履与穿搭的观察记录。',
                 body, base="../../", path=f"t/{tag}", keywords=tag,
@@ -1451,7 +1473,8 @@ def main() -> None:
     tag_counts = {t_: v["count"] for t_, v in tag_map["tags"].items()} if tag_map else {}
     (DIST / "index.html").write_text(
         lab_index.build_lab_index(SITE, cats, items, articles_all, tag_counts,
-                                  TAG_PAGE_MIN, page, thumb_version), "utf-8")
+                                  TAG_PAGE_MIN, page, thumb_version,
+                                  pairs=en_pairs()), "utf-8")
     for c in cats:
         if c["id"] == "write":      # 文章有自己的列表页（dist/a），不建空分类页
             continue

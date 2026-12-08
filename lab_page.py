@@ -80,6 +80,17 @@ body.lab-body{
 #lab .lab-theme button.active{color:var(--lab-ink);border-bottom-color:var(--lab-note)}
 #lab .lab-theme button:hover{color:var(--lab-ink)}
 
+/* 语言切换：当前语言是 span（不可点），其他是链接 */
+#lab .lab-lang{display:flex;align-items:center;gap:8px;
+  font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11px;
+  letter-spacing:.04em;margin-bottom:16px}
+#lab .lab-lang i{font-style:normal;color:var(--lab-line)}
+#lab .lab-lang a{color:var(--lab-dim);text-decoration:none;
+  border-bottom:1px solid transparent;padding-bottom:1px}
+#lab .lab-lang a:hover{color:var(--lab-ink);border-bottom-color:var(--lab-note)}
+#lab .lab-lang .lg-on{color:var(--lab-ink);border-bottom:1px solid var(--lab-note);
+  padding-bottom:1px}
+
 /* ---------------- 右栏（滚动） ---------------- */
 #lab .lab-main{padding:36px 40px 90px;min-width:0}
 

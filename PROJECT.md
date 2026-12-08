@@ -440,6 +440,28 @@ Google 官方《AI optimization guide》明确写：
 对 Google 搜索和 AI Overviews **零效果**。要 AI 和搜索引擎都认，只有一条路：真内容 + 正确 hreflang。
 （同一份文档还说：不需要为 AI 切块、不需要专门为 AI 改写措辞、不需要特殊 schema。）
 
+### 语言切换入口（踩过的最大一个坑）
+
+**英文站建好了，但中文站没有切过去的入口** —— 用户永远到不了 `/en/`，等于白做。
+第一版就是这个状态，被用户当面指出。现在：
+
+- `lab_index.lang_switch()` 统一渲染 `中文 / EN`
+- 当前语言是**不可点的 `<span>`**（带下划线标记），另一个是可点 `<a>`
+- 放在左栏 `索引` 上方，中英文两套外壳都有
+- 点击目标按**相对路径对等**计算：
+
+| 中文页 | → 英文 | 英文页 | → 中文 |
+|---|---|---|---|
+| `/` | `/en/` | `/en/` | `/` |
+| `/c/tool` | `/en/c/tool` | `/en/c/tool` | `/c/tool` |
+| `/p/fish` | `/en/p/fish` | `/en/p/fish` | `/p/fish` |
+| `/a/` | `/en/a/` | `/en/a/` | `/a/` |
+| `/t/丝袜/`（无英文版） | `/en/` | — | — |
+
+⚠️ `en_pairs()` 决定「哪些页跳对应英文页」，其余一律落 `/en/`。
+**不要跨模块读 `build.EN` 全局**：导入时序上会拿到空 dict（踩过一次，表现为切换永远跳首页）。
+现在 `pairs` 是显式传参。
+
 ### 文案怎么改
 
 - 英文文案全在 `data/i18n/en.json`，`build.py` 的 `T("ui.xxx")` 取用
@@ -532,6 +554,9 @@ article 有 `date` 字段，**取自源文件 mtime**，全站按日期倒序排
 | 21 | 英文页分栏样式塌成黑屏 | `build_en.py` 的 `page()` 调用漏了 `body_class="lab-body"` | 4 处调用都补上，`verify.py` 加断言 |
 | 22 | sitemap 里 URL 每条都 307 | 写错了尾斜杠。CF `auto-trailing-slash` 的真实规则是：**目录下有 `index.html` 才带斜杠，只有 `x.html` 就不带** | 按这条规则生成；`verify.py` 加校验 |
 | 23 | sitemap 里 `c/write/` 线上 404 | `write` 分类不建页面（文章有自己的 `/a`），却写进了 sitemap | 生成 sitemap 时排除 write 分类 |
+| 24 | **中文站找不到语言切换入口** | 只在英文页做了「中文 →」，反向没做，用户到不了 `/en/` | `lab_index.lang_switch()`，两套外壳都接入 |
+| 25 | 英文页「中文 →」点了原地不动 | `url("")` 在英文外壳里算的是 `/en/` 自己 | 回链统一用 `base`（指向中文站根） |
+| 26 | 切换永远跳英文首页 | `lang_switch` 跨模块读 `build.EN`，导入时序上拿到空 dict | 改成显式传 `pairs` 参数 |
 
 ---
 
@@ -581,7 +606,7 @@ agent-browser screenshot <path>
 ```bash
 cd D:/Agent/showcase
 python build.py
-python verify.py --offline          # 起本地服务前先跑静态检查
+python verify.py --offline          # 起本地服务前先跑静态检查（含语言切换可达性）
 python serve.py 8123 &              # verify.py 的 HTTP 检查要它
 python verify.py
 export CLOUDFLARE_ACCOUNT_ID=6908eec897b9140c329fabc150951a6d

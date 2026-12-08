@@ -141,6 +141,38 @@ def check_sitemap(dist: Path) -> None:
     print(f"sitemap：{len(locs)} 条，问题 {bad}")
 
 
+def check_lang_switch(dist: Path) -> None:
+    """每个页面都要有语言切换入口，且中英互跳必须对等。
+
+    踩过一次：英文站全建好了，中文站却没有切过去的入口 —— 用户永远到不了 /en/。
+    另一次：英文页的「中文 →」href 算成 "./"，点了原地不动。
+    """
+    import urllib.parse
+    n_zh = n_en = 0
+    for f in dist.rglob("*.html"):
+        txt = f.read_text("utf-8")
+        if 'class="lab-lang"' not in txt:
+            problems.append(f"lang-switch: {f.relative_to(dist).as_posix()} 没有语言切换")
+            continue
+        m = re.search(r'<div class="lab-lang">(.*?)</div>', txt, re.S)
+        href = re.search(r'href="([^"]*)"', m.group(1)) if m else None
+        if not href:
+            problems.append(f"lang-switch: {f.relative_to(dist).as_posix()} 切换里没有可点的他语言")
+            continue
+        rel = f.relative_to(dist).as_posix()
+        # 解析相对链接，确认目标页存在
+        base_dir = (dist / rel).parent
+        target = (base_dir / urllib.parse.unquote(href.group(1))).resolve()
+        cands = [target, target.with_suffix(".html"), target / "index.html"]
+        if not any(c.is_file() for c in cands):
+            problems.append(f"lang-switch: {rel} -> {href.group(1)} 目标不存在")
+        if rel.startswith("en/"):
+            n_en += 1
+        else:
+            n_zh += 1
+    print(f"语言切换：中文页 {n_zh} / 英文页 {n_en}")
+
+
 def main() -> None:
     dist = Path(__file__).parent / "dist"
     if not dist.is_dir():
@@ -148,6 +180,7 @@ def main() -> None:
     check_hreflang(dist)
     check_en(dist)
     check_sitemap(dist)
+    check_lang_switch(dist)
     if "--offline" not in sys.argv:
         check_http(dist)
     print()
