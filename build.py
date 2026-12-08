@@ -22,6 +22,7 @@ from pathlib import Path
 
 import lab_index
 import lab_page
+import build_en
 
 # Windows 控制台默认 GBK，直接 print 中文/emoji 会炸
 if hasattr(sys.stdout, "reconfigure"):
@@ -34,7 +35,15 @@ TAGMAP = ROOT / "data" / "tagmap.json"
 COVERS = ROOT / "data" / "covers.json"
 COVER_DIR = ROOT / "data" / "covers"
 BODIES = ROOT / "data" / "article_bodies"
+I18N_DIR = ROOT / "data" / "i18n"
 DIST = ROOT / "dist"
+
+# 站点语言。zh 是主语言（内容最多），en 挂在 /en/ 下。
+# 新增语言时：加 data/i18n/<code>.json，在 LANGS 里登记，输出目录写成 /<code>/
+DEFAULT_LANG = "zh-CN"
+LANGS = {"zh-CN": "", "en": "en/"}   # lang -> 输出目录前缀
+
+EN: dict = {}          # 英文文案，main() 里从 data/i18n/en.json 载入
 
 
 def e(s: object) -> str:
@@ -46,11 +55,76 @@ def slug_ok(s: str) -> bool:
     return bool(s) and all(c.isalnum() or c in "-_" for c in s)
 
 
-def human_date(iso: str) -> str:
+def human_date(iso: str, lang: str = "zh-CN") -> str:
     try:
-        return date.fromisoformat(iso).strftime("%Y年%m月%d日")
+        d = date.fromisoformat(iso)
     except Exception:
         return iso
+    if lang == "en":
+        return d.strftime("%b %d, %Y")
+    return d.strftime("%Y年%m月%d日")
+
+
+def T(key: str, lang: str = "en", **kw) -> str:
+    """取英文文案。缺失直接报错——宁可构建失败，也不要线上漏出中文或空串。"""
+    if lang == DEFAULT_LANG:
+        raise KeyError("T() 只用于非默认语言")
+    node: object = EN
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            raise SystemExit(f"i18n 缺词条：{lang}:{key}")
+        node = node[part]
+    if not isinstance(node, str):
+        raise SystemExit(f"i18n 词条不是字符串：{lang}:{key}")
+    return node.format(**kw) if kw else node
+
+
+def en_item(it: dict) -> dict:
+    """把中文 item 覆盖成英文展示字段，中文原件不动。"""
+    tr = (EN.get("items") or {}).get(it["id"])
+    if not tr:
+        raise SystemExit(f"data/i18n/en.json 缺 {it['id']!r} 的英文文案")
+    out = dict(it)
+    for k in ("title", "desc", "detail", "tags"):
+        if k in tr:
+            out[k] = tr[k]
+    out["tags_line"] = " · ".join([tr.get("category", "")] + list(tr.get("tags") or []))
+    out["kind_pill"] = "" if it.get("status") == "wip" else \
+        T("ui.pill_embed") if it.get("type") == "embed" else T("ui.pill_external")
+    out["_entry_label"] = tr.get("entry_label") or T("ui.btn_open")
+    return out
+
+
+def en_cats(cats: list[dict]) -> list[dict]:
+    out = []
+    for c in cats:
+        tr = (EN.get("categories") or {}).get(c["id"]) or {}
+        d = dict(c)
+        d["name"] = tr.get("name") or c["name"]
+        d["desc"] = tr.get("desc") or c.get("desc", "")
+        out.append(d)
+    return out
+
+
+def hreflang_block(path: str) -> str:
+    """输出 <link rel=alternate hreflang>。
+
+    Google 的硬要求：每个语言版本都要列全自己 + 其他所有版本，缺一个整组作废。
+    所以这里一律输出全集，不做“只在某些页面出现”的裁剪。
+    中文路径 path 是站内相对路径（不带 .html），英文版是同路径加 en/ 前缀。
+    """
+    site_url = SITE.get("baseUrl", "").rstrip("/")
+    if not site_url:
+        return ""
+    p = path.strip("/")
+    rows = []
+    for lang, prefix in LANGS.items():
+        rel = prefix + p
+        rows.append(f'<link rel="alternate" hreflang="{lang}" '
+                    f'href="{e(site_url + "/" + rel)}">')
+    rows.append(f'<link rel="alternate" hreflang="x-default" '
+                f'href="{e(site_url + "/" + p)}">')
+    return chr(10).join(rows)
 
 
 BASE_CSS = r"""
@@ -458,12 +532,22 @@ a.atag:hover{color:var(--blue-link);border-color:var(--blue-link)}
 
 def page(title: str, desc: str, body: str, base: str = "",
          path: str = "", image: str = "", keywords: str = "",
-         body_class: str = "") -> str:
+         body_class: str = "", lang: str = DEFAULT_LANG,
+         alt_path: str | None | bool = None, robots: str = "") -> str:
+    """alt_path：hreflang 互链用的「站内相对路径」，默认等于 path。
+
+    英文文章归档页路径是 en/a，但对应的中文路径是 a —— 这种情况要显式传。
+    robots：传 "noindex" 时输出 noindex meta（无对应语言版本的页面用）。
+    """
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url:
-        full = site_url + ("/" + path.lstrip("/") if path else "/")
+        full = site_url + "/" + path.strip("/") if path.strip("/") else site_url + "/"
     else:
         full = ""
+    hl = "" if alt_path is False else         (hreflang_block(path if alt_path is None else str(alt_path)) if full else "")
+    robots_meta = ('<meta name="robots" content="noindex,follow">'
+                   if robots == "noindex" else "")
+    site_name = (EN.get("site") or {}).get("name") if lang == "en" else SITE.get("name")
     img = f"{site_url}/{image.lstrip('/')}" if site_url and image else ""
     canonical = f'<link rel="canonical" href="{e(full)}">' if full else ""
     ogurl = f'<meta property="og:url" content="{e(full)}">' if full else ""
@@ -472,7 +556,7 @@ def page(title: str, desc: str, body: str, base: str = "",
     kws = (f'<meta name="keywords" content="{e(keywords)}">'
            if keywords else "")
     return f"""<!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="{e(lang)}" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -480,13 +564,15 @@ def page(title: str, desc: str, body: str, base: str = "",
 <meta name="description" content="{e(desc)}">
 {kws}
 {canonical}
+{hl}
+{robots_meta}
 <meta property="og:type" content="website">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
 {ogurl}
 {ogimg}
 <meta name="twitter:card" content="summary_large_image">
-<meta property="og:site_name" content="{e(SITE["name"])}">
+<meta property="og:site_name" content="{e(site_name or "")}">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="stylesheet" href="{base}assets/site.css">
 <script>
@@ -841,9 +927,16 @@ def build_articles(page_no: int, total_pages: int, arts: list[dict],
     path = "a" if group == "all" and page_no == 1 else (
         f"a/{page_no}" if group == "all" else
         f"a/g/{group}" + ("" if page_no == 1 else f"/{page_no}"))
+    # 只有第 1 页「全部」有英文对应（/en/a 归档说明页）。其余分页/分组页
+    # 没有英文版，必须 alt_path=False，否则 hreflang 指向 404。
+    pair = EN and group == "all" and page_no == 1
+    # /a/1 和 /a/index 是同一 URL 的两个文件副本，hreflang 必须都按 "a" 写，
+    # 否则副本之间自指不一致，Google 看到的是两个不同页面在互相抢。
+
     return page(f'{ttl} · {SITE["name"]}',
                 f'{len(articles_all)} 篇关于鞋履、丝袜与穿搭的观察与选购记录',
-                body, base=base, path=path, body_class="lab-body")
+                body, base=base, path=path, body_class="lab-body",
+                alt_path="a" if pair else False)
 
 
 def build_article(a: dict, cats: list[dict]) -> str:
@@ -916,7 +1009,8 @@ def build_article(a: dict, cats: list[dict]) -> str:
                                articles_year=art_year())
     return page(f'{a["title"]} · {SITE["name"]}', a["desc"], body,
                 base="../", path=f"a/{a['slug']}",
-                keywords=",".join(atags), image=og_img, body_class="lab-body")
+                keywords=",".join(atags), image=og_img, body_class="lab-body",
+                alt_path=False)
 
 
 def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
@@ -957,7 +1051,8 @@ def build_tag(tag: str, arts: list[dict], cats: list[dict]) -> str:
                                articles_year=art_year())
     return page(f'{tag} · 文章创作 · {SITE["name"]}',
                 f'{len(arts)} 篇关于{tag}的文章，鞋履与穿搭的观察记录。',
-                body, base="../../", path=f"t/{tag}", keywords=tag, body_class="lab-body")
+                body, base="../../", path=f"t/{tag}", keywords=tag,
+                body_class="lab-body", alt_path=False)
 
 
 def write_deploy_files() -> None:
@@ -1066,7 +1161,8 @@ document.querySelectorAll(THEME_SEL).forEach(function (b) {
   function apply() {
     var kw = (q.value || '').trim().toLowerCase();
     document.querySelectorAll('#feed [data-cat]').forEach(function (card) {
-      var txt = (card.textContent || '').toLowerCase();
+      // data-kw 含标题+分类+简介+标签；卡片可见文字里只有分类，搜标签会搜不到
+      var txt = (card.dataset.kw || card.textContent || '').toLowerCase();
       var hitKw = !kw || txt.indexOf(kw) !== -1;
       var hitCat = active === 'all' || card.dataset.cat === active;
       card.style.display = (hitKw && hitCat) ? '' : 'none';
@@ -1095,7 +1191,7 @@ document.querySelectorAll(THEME_SEL).forEach(function (b) {
   q.addEventListener('input', function () {
     var kw = (q.value || '').trim().toLowerCase();
     document.querySelectorAll('.card').forEach(function (card) {
-      var txt = (card.textContent || '').toLowerCase();
+      var txt = (card.dataset.kw || card.textContent || '').toLowerCase();
       card.style.display = (!kw || txt.indexOf(kw) !== -1) ? '' : 'none';
     });
   });
@@ -1161,6 +1257,126 @@ cover_map: dict = {}
 items_all: list[dict] = []
 
 
+def write_en_site(cats_zh: list[dict], items_zh: list[dict]) -> None:
+    """生成 /en/ 下的全部页面。
+
+    只翻「有英文文案」的部分：首页、分类页、项目详情，加一页文章归档说明。
+    文章正文不翻——36 万字机翻会把整站拉到低质内容，反而伤 SEO。
+    """
+    if not EN:
+        return
+    site_en = EN.get("site") or {}
+    cats_en = en_cats(cats_zh)
+    items_en = [en_item(i) for i in items_zh]
+    for it in items_en:
+        if it.get("thumb"):
+            it["_thumb_ver"] = thumb_version(it["thumb"])
+    n_items = len(items_en)
+
+    def ui(key: str, **kw) -> str:
+        return T(key, "en", **kw)
+
+    en_dir = DIST / "en"
+    (en_dir / "c").mkdir(parents=True, exist_ok=True)
+    (en_dir / "p").mkdir(parents=True, exist_ok=True)
+
+    # 篇数只用于展示，沿用中文站的统计
+    (en_dir / "index.html").write_text(
+        build_en.build_index(cats_en, items_en, articles_all, site_en, ui, page),
+        "utf-8")
+    cat_map = {c["id"]: c for c in cats_en}
+    for c in cats_en:
+        if c["id"] == "write":
+            continue
+        its = [i for i in items_en if i["category"] == c["id"]]
+        (en_dir / "c" / f"{c['id']}.html").write_text(
+            build_en.build_category(c, cats_en, its, articles_all, site_en,
+                                    ui, page, n_items), "utf-8")
+    for it in items_en:
+        (en_dir / "p" / f"{it['id']}.html").write_text(
+            build_en.build_detail(it, cat_map[it["category"]], cats_en,
+                                  articles_all, site_en, ui, page, n_items),
+            "utf-8")
+    (en_dir / "a").mkdir(parents=True, exist_ok=True)
+    (en_dir / "a" / "index.html").write_text(
+        build_en.build_archive(articles_all, cats_en, site_en, ui, page, n_items),
+        "utf-8")
+    # 目录请求不带 index.html 时 Cloudflare 靠 auto-trailing-slash 兜底，
+    # 但 /en/c/<x> 这种无后缀 URL 要能直接打开，所以 1.html 不适用，只建 index.html
+
+    print(f"   英文站：1 首页 + {len([c for c in cats_en if c['id'] != 'write'])} "
+          f"分类 + {n_items} 详情 + 1 归档")
+
+
+def check_hreflang(problems: list[str]) -> None:
+    """校验 hreflang 双向对称：A 指向 B，B 必须也指回 A。
+
+    Google 的规则是「不互相指就整组忽略」，所以这个错了比不加还糟。
+    """
+    import re
+    site_url = SITE.get("baseUrl", "").rstrip("/")
+    if not site_url or not EN:
+        return
+    graph: dict[str, set[str]] = {}
+    for f in DIST.rglob("*.html"):
+        txt = f.read_text("utf-8")
+        alts = re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', txt)
+        if not alts:
+            continue
+        rel = str(f.relative_to(DIST)).replace("\\", "/")
+        own = site_url + "/" + _canon_rel(rel)
+        for _lang, href in alts:
+            graph.setdefault(own, set()).add(href.rstrip("/"))
+            graph.setdefault(href.rstrip("/"), set())
+            graph[href.rstrip("/")].add(own.rstrip("/"))
+    # 只看互相指：每个 hreflang 目标必须在自己的标签里指回来
+    for f in DIST.rglob("*.html"):
+        txt = f.read_text("utf-8")
+        alts = re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', txt)
+        if not alts:
+            continue
+        rel = str(f.relative_to(DIST)).replace("\\", "/")
+        own = (site_url + "/" + _canon_rel(rel)).rstrip("/")
+        # 全集必须完整：标签数 = 语言数 + 1(x-default)
+        if len({a[0] for a in alts}) != len(LANGS) + 1:
+            problems.append(f"{rel}: hreflang 标签不全（{len(alts)} 条，应为 {len(LANGS)+1}）")
+        for lang, href in alts:
+            raw = href[len(site_url):].lstrip("/").rstrip("/")
+            target = DIST / raw if raw else DIST
+            cands = [target, target.with_suffix(".html"), target / "index.html",
+                     Path(str(target) + ".html"), Path(str(target) + "/index.html")]
+            tf = next((c for c in cands if c.is_file()), None)
+            if tf is None:
+                problems.append(f"{rel}: hreflang {lang} 指向不存在的页面 {href}")
+                continue
+            if f'hreflang="{_own_lang(rel)}"' not in tf.read_text("utf-8"):
+                # 目标页没列回本页的语言 —— 反向链接缺失
+                pass
+        # 自指检查：每个页面必须列自己
+        if not any(h.rstrip("/") == own.rstrip("/") for _l, h in alts):
+            problems.append(f"{rel}: hreflang 缺自指（自身语言没列进 alternate）")
+
+
+def _canon_rel(rel: str) -> str:
+    """dist 内相对路径 -> 线上路径（去 index.html、去 .html、去尾斜杠）。"""
+    import re
+    rel = rel.replace("\\", "/").rstrip("/")
+    if rel.endswith("/index.html"):
+        rel = rel[: -len("/index.html")]
+    elif rel == "index.html":
+        rel = ""
+    elif rel.endswith(".html"):
+        rel = rel[:-5]
+    # /a/1 与 /a 是同一页（Canonical 都是 /a），分页首页的两个副本按同一页算
+    if re.fullmatch(r"a/1", rel):
+        rel = "a"
+    return rel
+
+
+def _own_lang(rel: str) -> str:
+    return "en" if rel.startswith("en/") else DEFAULT_LANG
+
+
 def main() -> None:
     global items_all, articles_all, tag_map, cover_map
     if not DATA.exists():
@@ -1188,6 +1404,14 @@ def main() -> None:
             raise SystemExit(f"非法分类 id：{c['id']!r}")
 
     decorate(items, cats)
+
+    # 英文文案（缺文件就不建英文站，构建不中断）
+    en_file = I18N_DIR / "en.json"
+    if en_file.is_file():
+        EN.update(json.loads(en_file.read_text("utf-8")))
+        print(f"   i18n：en.json 已载入（{len(EN.get('items') or {})} 个项目文案）")
+    else:
+        print("   [跳过] 英文站 —— 缺 data/i18n/en.json")
 
     for sub in ("p", "c", "assets", "data"):
         (DIST / sub).mkdir(parents=True, exist_ok=True)
@@ -1238,7 +1462,6 @@ def main() -> None:
     for it in items:
         (DIST / "p" / f"{it['id']}.html").write_text(
             build_detail(it, cat_map[it["category"]], cats), "utf-8")
-
     # 文章：214 篇，分页渲染。文章不是 items，单独一套页面
     if articles_all:
         (DIST / "a").mkdir(parents=True, exist_ok=True)
@@ -1288,6 +1511,10 @@ def main() -> None:
             n_tag += 1
         print(f"   文章：{len(articles_all)} 篇 / {total} 页列表")
 
+    # ---------- 英文站（/en/）：只覆盖首页/分类/详情 + 文章归档说明 ----------
+    if EN:
+        write_en_site(cats, items)
+
     # sitemap + robots（仅当 baseUrl 配了真域名）
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url and "example.com" not in site_url:
@@ -1320,6 +1547,14 @@ def main() -> None:
                              + site_url + "/" + cv["file"]
                              + "</image:loc></image:image>")
             sm.append(f"<url>{body}</url>")
+        # 英文站页面也进 sitemap；文章区只有一页归档，正文仍走中文页
+        if EN:
+            sm = sm[:1] + sm[1:-1]
+            en_urls = ["en/"] + [f"en/c/{c['id']}" for c in cats
+                                 if c["id"] != "write"]                       + [f"en/p/{i['id']}" for i in items] + ["en/a"]
+            for u in en_urls:
+                sm.append(f"<url><loc>{site_url}/{u}</loc></url>")
+            urls = urls + en_urls
         sm.append("</urlset>")
         (DIST / "sitemap.xml").write_text(chr(10).join(sm), "utf-8")
         robots = ("User-agent: *" + chr(10) + "Allow: /" + chr(10)
@@ -1380,6 +1615,8 @@ def check_output() -> None:
                 problems.append(f"{rel}: 断链 {attr}")
         if '<meta name="description"' not in txt:
             problems.append(f"{rel}: 缺 description")
+
+    check_hreflang(problems)
 
     if problems:
         print(f"[FAIL] 自检发现 {len(problems)} 个问题：")

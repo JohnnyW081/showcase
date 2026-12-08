@@ -3,3 +3,4 @@ preview-*.png
 ref-*.png
 __pycache__/
 .env
+_shots/

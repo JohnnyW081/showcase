@@ -31,6 +31,7 @@ D:/Agent/showcase/
 │
 ├── data/
 │   ├── items.json          ← 5 个项目 + 站点配置（手写数据源）
+│   ├── i18n/en.json        ← ⭐ 英文站全部文案（改英文只改这里）
 │   ├── articles.json       ← 214 篇文章索引（由 extract_articles.py 生成）
 │   ├── tagmap.json         ← 标签映射（由 build_tags.py 生成）
 │   ├── covers.json         ← 文章封面映射 + 署名（由 fetch_covers.py 生成）
@@ -40,7 +41,9 @@ D:/Agent/showcase/
 │   ├── article_bodies/     ← 214 个正文 html（由 extract_articles.py 生成）
 │   └── thumbs/*.png        ← 5 张截图原图，约 2.3MB，已纳入 git
 │
-├── build.py       (1263 行) ← 主构建器：读数据 → 生成 dist/
+├── build.py            ← 主构建器：读数据 → 生成 dist/
+├── build_en.py         ← ⭐ 英文站渲染（/en/ + hreflang）
+├── verify.py           ← ⭐ 构建后验收：hreflang 对称 / 无漏翻 / 全站 200
 ├── extract_articles.py      ← 从 Cherry Studio archive 抽取文章
 ├── build_tags.py            ← 标签库解析 + 给文章打标签
 ├── new_article.py           ← ⭐ 加新文章一键脚本（支持 .html/.md）
@@ -74,6 +77,10 @@ python build.py
 # 文章源稿有增删后，全量重抽（会覆盖 articles.json，见 §7 警告）
 python extract_articles.py
 python build_tags.py
+
+# ⭐ 构建后验收（启动 serve.py 8123 之后跑，能查 hreflang 与漏翻）
+python verify.py
+python verify.py --offline    # 没起本地服务器时只查静态部分
 
 # 本地预览（必须用 serve.py，不要用 python -m http.server）
 python serve.py 8123
@@ -389,6 +396,64 @@ python fetch_covers.py --limit 20 # 只处理前 20 篇
 图片存 `data/covers/`，构建时 `build.py` 拷进 `dist/covers/` 并清理孤儿文件，
 所以 `dist/` 永远能由源码重建。
 
+## 6.7 多语言（英文站，2026-12 加）
+
+### 为什么只有这些页面有英文
+
+站点 95% 的体量是 214 篇中文文章（36 万字）。**没有全量翻译**，原因写在这里免得以后重犯：
+
+- 机翻 36 万字一旦质量不行，整站会被判「规模化低质内容」，比不做多语言更伤 SEO
+- 这 214 篇是中文选题驱动的（意大利版标题、九国数据），翻成英文后目标读者画像并不清楚
+
+所以英文站只覆盖**真有英文文案的部分**：首页、3 个分类页、5 个项目详情、1 页文章归档说明。
+
+| 路径 | 有无英文版 | 说明 |
+|---|---|---|
+| `/` | ✅ `/en/` | |
+| `/c/{cat}` | ✅ `/en/c/{cat}` | `write` 分类除外（没有英文文章） |
+| `/p/{id}` | ✅ `/en/p/{id}` | |
+| `/a`（第 1 页） | ⚠️ 只有一页说明 `/en/a` | 不冒充翻译，明确写「文章是中文的」 |
+| `/a/{n}` `/a/g/{g}/` `/a/{slug}` `/t/{tag}/` | ❌ | **必须 `alt_path=False`** |
+
+### hreflang 是这里最容易搞错的地方
+
+Google 的硬规则（[官方文档](https://developers.google.com/search/docs/specialty/international/localized-versions)）：
+**每个语言版本必须列全自己 + 所有其他版本，有一方不指回来，整组标签直接作废。**
+
+代码里的实现：
+- `hreflang_block(path)` 一律输出全集：`zh-CN` / `en` / `x-default`
+- `x-default` 指中文版（内容最全的那版）
+- `page(alt_path=...)` 三种取值：
+  - `None`（默认）：英文=同路径加 `en/` 前缀，中文=自己
+  - `"a"`：显式指定（`/a/1.html` 和 `/a/index.html` 是同一 URL 的两个副本，都得按 `a` 写）
+  - `False`：**本页没有其他语言版本，不输出任何 hreflang**
+- 中文 `/a`（第 1 页）要输出 hreflang 指向 `/en/a`，否则 `/en/a` 是单向的，整组作废
+
+⚠️ **加新页面时的默认动作应该是 `alt_path=False`**，只有确实做了英文版才改。
+反过来做（默认输出全集）会把中文站索引一起拖坏——这一版就踩过一次，自检报了 287 条。
+
+### llms.txt：查过了，不用做
+
+Google 官方《AI optimization guide》明确写：
+> LLMS.txt files and other "special" markup: Google Search itself doesn't use them.
+
+对 Google 搜索和 AI Overviews **零效果**。要 AI 和搜索引擎都认，只有一条路：真内容 + 正确 hreflang。
+（同一份文档还说：不需要为 AI 切块、不需要专门为 AI 改写措辞、不需要特殊 schema。）
+
+### 文案怎么改
+
+- 英文文案全在 `data/i18n/en.json`，`build.py` 的 `T("ui.xxx")` 取用
+- **缺词条直接构建失败**（`SystemExit`），不会静默漏出中文或空串
+- 项目条目缺英文时同样硬失败
+- 中文文章标题在英文页上**原样保留**并标 `lang="zh-CN"` —— 改标题就与正文不符，属于造假
+
+### 加第三种语言要动哪
+
+1. 加 `data/i18n/<code>.json`
+2. `build.py` 的 `LANGS` 里登记 `{"<code>": "<code>/"}`
+3. 复制 `build_en.py` 的调用处（目前 `write_en_site` 只处理 en，要参数化）
+4. `verify.py` 的 `EXPECT_LANGS` 补进去
+
 ## 7. ⚠️ 已知隐患（接手者必读）
 
 ### 7.1 `extract_articles.py` 是全量重抽
@@ -461,6 +526,9 @@ article 有 `date` 字段，**取自源文件 mtime**，全站按日期倒序排
 | 15 | Flickr 图片全部 429 | 图床 IP 级限流 | 改走 Openverse thumb 端点 |
 | 16 | 部分封面永远下不下来 | Openverse 索引过期，源文件已删 | 死链清单 + 自动换图 |
 | 17 | 多篇文章用了同一张图 | 不同 image id 指向同一照片 | 像素哈希去重，续传分支也要查 |
+| 18 | 加 hreflang 后自检报 287 条断链 | 给没有英文版的文章/标签页也输出了 `/en/...` | `page(alt_path=False)`，只有真有英文版才输出 |
+| 19 | `/en/a` 的 hreflang 单向 | 中文 `/a` 没指回来，整组作废 | 中文 `/a` 第 1 页也标 `alt_path="a"` |
+| 20 | 英文站搜 "fishing" / "3D" 搜不到 | 搜索只扫卡片可见文字，标签行只显示分类名 | 卡片加 `data-kw`（标题+分类+简介+标签），`site.js` 优先读它 |
 
 ---
 
@@ -531,7 +599,8 @@ curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" $B/a/g/b/
 
 | 项 | 值 |
 |---|---|
-| 页面总数 | 244（1 首页 + 4 分类 + 5 详情 + 8 文章列表 + 214 文章 + 12 标签页） |
+| 页面总数 | 274（中文 264 + 英文 10） |
+| 多语言 | 中文（主）+ 英文（`/en/`，覆盖首页/分类/详情/归档说明） |
 | 线上地址 | https://showcase-art.279293606.workers.dev |
 | 主题 | 默认浅色（可切深色，localStorage 记忆） |
 | 文章封面 | 214 张，全部唯一，CC 授权，约 12MB |
