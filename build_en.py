@@ -118,7 +118,7 @@ def build_index(cats: list[dict], items: list[dict], articles: list[dict],
     tip = f'{site_en["name"]} · {site_en["tagline"]}'
     main = shell(site_en, cats, len(items), n_art, "", body, "../../", ui)
     return page(tip, site_en["tagline"], main, base="../", path="en",
-                lang="en", alt_path="")
+                lang="en", body_class="lab-body", alt_path="")
 
 
 def build_category(cat: dict, cats: list[dict], items: list[dict],
@@ -140,7 +140,7 @@ def build_category(cat: dict, cats: list[dict], items: list[dict],
     main = shell(site_en, cats, n_items_total or len(items), len(articles),
                  cat["id"], body, "../../", ui)
     return page(f'{cat["name"]} · {site_en["name"]}', cat.get("desc") or "",
-                main, base="../../", path=f"en/c/{cat['id']}", lang="en",
+                main, base="../../", path=f"en/c/{cat['id']}", lang="en", body_class="lab-body",
                 alt_path=f"c/{cat['id']}")
 
 
@@ -218,7 +218,7 @@ def build_detail(it: dict, cat: dict, cats: list[dict], articles: list[dict],
     main = shell(site_en, cats, n_items_total or len(cats), len(articles),
                  it["category"], body, "../../", ui)
     return page(f'{it["title"]} · {site_en["name"]}', it.get("desc") or "",
-                main, base="../../", path=f"en/p/{it['id']}", lang="en",
+                main, base="../../", path=f"en/p/{it['id']}", lang="en", body_class="lab-body",
                 alt_path=f"p/{it['id']}")
 
 
@@ -238,4 +238,4 @@ def build_archive(articles: list[dict], cats: list[dict], site_en: dict,
     main = shell(site_en, cats, n_items_total, n, "write", body, base, ui)
     return page(f'{ui("ui.archive_title")} · {site_en["name"]}',
                 ui("ui.archive_desc"), main, base="../../", path="en/a",
-                lang="en", alt_path="a")
+                lang="en", body_class="lab-body", alt_path="a")

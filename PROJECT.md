@@ -529,6 +529,9 @@ article 有 `date` 字段，**取自源文件 mtime**，全站按日期倒序排
 | 18 | 加 hreflang 后自检报 287 条断链 | 给没有英文版的文章/标签页也输出了 `/en/...` | `page(alt_path=False)`，只有真有英文版才输出 |
 | 19 | `/en/a` 的 hreflang 单向 | 中文 `/a` 没指回来，整组作废 | 中文 `/a` 第 1 页也标 `alt_path="a"` |
 | 20 | 英文站搜 "fishing" / "3D" 搜不到 | 搜索只扫卡片可见文字，标签行只显示分类名 | 卡片加 `data-kw`（标题+分类+简介+标签），`site.js` 优先读它 |
+| 21 | 英文页分栏样式塌成黑屏 | `build_en.py` 的 `page()` 调用漏了 `body_class="lab-body"` | 4 处调用都补上，`verify.py` 加断言 |
+| 22 | sitemap 里 URL 每条都 307 | 写错了尾斜杠。CF `auto-trailing-slash` 的真实规则是：**目录下有 `index.html` 才带斜杠，只有 `x.html` 就不带** | 按这条规则生成；`verify.py` 加校验 |
+| 23 | sitemap 里 `c/write/` 线上 404 | `write` 分类不建页面（文章有自己的 `/a`），却写进了 sitemap | 生成 sitemap 时排除 write 分类 |
 
 ---
 
@@ -571,6 +574,59 @@ agent-browser screenshot <path>
 
 ---
 
+## 9.5 部署与线上验收（2026-12 补充）
+
+### 部署命令
+
+```bash
+cd D:/Agent/showcase
+python build.py
+python verify.py --offline          # 起本地服务前先跑静态检查
+python serve.py 8123 &              # verify.py 的 HTTP 检查要它
+python verify.py
+export CLOUDFLARE_ACCOUNT_ID=6908eec897b9140c329fabc150951a6d
+npx wrangler deploy
+```
+
+### ⚠️ 本机 DNS 对 `*.workers.dev` 被污染
+
+`nslookup` 解析到 `2a03:2880:f10d:83:face:b00c:0:25de` / `202.160.128.203`
+（Facebook 的 IP 段），直连 curl 全部超时返 `000`。
+
+**验收线上时必须走代理**：
+```bash
+curl -s --max-time 25 -x socks5h://127.0.0.1:10808 -A "Mozilla/5.0 Chrome/131.0" <url>
+```
+注意是 `socks5h`（DNS 也走代理解析），`socks5` 不够。
+
+### `wrangler whoami` 没输出是正常的
+
+管道到 `head`/`grep` 时可能整段吞掉。重定向到文件再看：
+```bash
+npx wrangler whoami > /tmp/who.txt 2>&1; head -20 /tmp/who.txt
+```
+
+### UTC 时间戳与 Cloudflare
+
+`html_handling: auto-trailing-slash` 的实测行为表：
+
+| 磁盘上的文件 | 带斜杠 | 不带斜杠 |
+|---|---|---|
+| `en/index.html` | **200** | 307 → `/en/` |
+| `en/a/index.html` | **200** | 307 → `/en/a/` |
+| `en/c/game.html` | 307 → `/en/c/game` | **200** |
+
+**sitemap / hreflang 一律写最终 URL**，别让爬虫白跳一次。
+
+### 验收线上时别用 Python urllib
+
+Cloudflare 拦 Python 的 UA 返 403。用 curl + 正常 UA。
+另外：`agent-browser` 走 socks 代理打开 workers.dev 会渲染成黑屏（daemon 的问题），
+**不是站点问题**。要看真实线上渲染，把线上 HTML/CSS/图片 curl 到本地目录用
+`http.server` 提供，再截图 —— 这样验证的确实是线上产物。
+
+---
+
 ## 10. 验收清单
 
 改完东西，部署前跑一遍：
@@ -601,6 +657,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" $B/a/g/b/
 |---|---|
 | 页面总数 | 274（中文 264 + 英文 10） |
 | 多语言 | 中文（主）+ 英文（`/en/`，覆盖首页/分类/详情/归档说明） |
+| 线上版本 | `65924b40`（2026-12-09，英文站已上线） |
 | 线上地址 | https://showcase-art.279293606.workers.dev |
 | 主题 | 默认浅色（可切深色，localStorage 记忆） |
 | 文章封面 | 214 张，全部唯一，CC 授权，约 12MB |
@@ -608,7 +665,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 Chrome/131.0" $B/a/g/b/
 | 标签 | 40 个词表，12 个建成聚合页 |
 | dist 体积 | 约 15MB（含 214 张封面） |
 | 主题 | 浅色（可切深色，localStorage 记忆） |
-| git | 有本地仓库，提交到 `2b69ec2` 之后 |
+| git | 有本地仓库，最新提交见 `git log -1` |
 
 ### 还没做的（可选）
 

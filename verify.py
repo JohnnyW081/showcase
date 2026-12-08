@@ -73,6 +73,9 @@ def check_en(dist: Path) -> None:
         real = CJK.findall(re.sub("中文", "", text_only))
         if real:
             problems.append("en: %s 可见文本残留中文 %d 字 %s" % (f.name, len(real), "".join(real[:20])))
+        # 分栏样式的作用域靠 body.lab-body，漏了会整页塌成黑屏（踩过一次）
+        if 'class="lab-body"' not in txt:
+            problems.append(f"en: {f.name} 缺 body.lab-body（分栏样式会失效）")
         if 'lang="en"' not in txt.split("<html", 1)[1][:60]:
             problems.append(f"en: {f.name} <html> 不是 lang=en")
         if 'hreflang="en"' not in txt:
@@ -101,12 +104,50 @@ def check_http(dist: Path) -> None:
     print(f"HTTP：{len(urls)} 条，非 200 {len(bad)} 条")
 
 
+def check_sitemap(dist: Path) -> None:
+    """sitemap 里每条 URL 都必须在 dist 里有对应文件。
+
+    以前漏过：write 分类不建页面却写进了 sitemap，线上直接 404。
+    目录类 URL 必须带尾斜杠（Cloudflare 会把 /x 307 到 /x/，写最终 URL 省一跳）。
+    """
+    import urllib.parse
+    sm = dist / "sitemap.xml"
+    if not sm.is_file():
+        return
+    txt = sm.read_text("utf-8")
+    locs = re.findall(r"<loc>([^<]+)</loc>", txt)
+    bad = 0
+    for loc in locs:
+        rel = urllib.parse.unquote(loc.split("/", 3)[3]) if loc.count("/") >= 3 else ""
+        rel = rel.strip("/")
+        cands: list[Path] = []
+        if rel:
+            cands = [dist / rel, dist / (rel + ".html"), dist / rel / "index.html"]
+        else:
+            cands = [dist / "index.html"]
+        if not any(c.is_file() for c in cands):
+            problems.append(f"sitemap: {loc} 在 dist 里没有对应文件（线上 404）")
+            bad += 1
+        # Cloudflare auto-trailing-slash 的真实规则：
+        #   目录下有 index.html -> 必须带斜杠；目录下只有 x.html -> 必须不带斜杠
+        if rel and not rel.endswith((".xml", ".txt")):
+            d = dist / rel
+            if d.is_dir() and (d / "index.html").is_file() and not loc.endswith("/"):
+                problems.append(f"sitemap: {loc} 应带尾斜杠（会 307）")
+                bad += 1
+            elif (dist / (rel + ".html")).is_file() and loc.endswith("/"):
+                problems.append(f"sitemap: {loc} 不应带尾斜杠（会 307）")
+                bad += 1
+    print(f"sitemap：{len(locs)} 条，问题 {bad}")
+
+
 def main() -> None:
     dist = Path(__file__).parent / "dist"
     if not dist.is_dir():
         raise SystemExit("没有 dist/，先跑 python build.py")
     check_hreflang(dist)
     check_en(dist)
+    check_sitemap(dist)
     if "--offline" not in sys.argv:
         check_http(dist)
     print()

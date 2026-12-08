@@ -1518,7 +1518,8 @@ def main() -> None:
     # sitemap + robots（仅当 baseUrl 配了真域名）
     site_url = SITE.get("baseUrl", "").rstrip("/")
     if site_url and "example.com" not in site_url:
-        urls = ([""] + [f"c/{c['id']}" for c in cats]
+        # write 分类不建页面（文章有自己的 /a），别写进 sitemap
+        urls = ([""] + [f"c/{c['id']}" for c in cats if c["id"] != "write"]
                 + [f"p/{i['id']}" for i in items])
         if articles_all:
             npg = (len(articles_all) + ART_PER_PAGE - 1) // ART_PER_PAGE
@@ -1532,7 +1533,7 @@ def main() -> None:
             # 只收篇数达标的标签页，避免薄内容页被判重复
             for tg, v in tag_map["tags"].items():
                 if v["count"] >= TAG_PAGE_MIN:
-                    urls.append(f"t/{urllib.parse.quote(tg)}")
+                    urls.append(f"t/{urllib.parse.quote(tg)}/")
         sm = ['<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
               ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
@@ -1547,11 +1548,14 @@ def main() -> None:
                              + site_url + "/" + cv["file"]
                              + "</image:loc></image:image>")
             sm.append(f"<url>{body}</url>")
-        # 英文站页面也进 sitemap；文章区只有一页归档，正文仍走中文页
+        # 英文站页面也进 sitemap；文章区只有一页归档，正文仍走中文页。
+        # 尾斜杠按 Cloudflare auto-trailing-slash 的真实规则来，写最终 URL 省一跳：
+        #   目录下有 index.html -> 带斜杠（/en/、/en/a/）
+        #   目录下只有 x.html  -> 不带斜杠（/en/c/game、/en/p/fish）
         if EN:
-            sm = sm[:1] + sm[1:-1]
-            en_urls = ["en/"] + [f"en/c/{c['id']}" for c in cats
-                                 if c["id"] != "write"]                       + [f"en/p/{i['id']}" for i in items] + ["en/a"]
+            en_urls = (["en/"] + [f"en/c/{c['id']}" for c in cats
+                                  if c["id"] != "write"]
+                       + [f"en/p/{i['id']}" for i in items] + ["en/a/"])
             for u in en_urls:
                 sm.append(f"<url><loc>{site_url}/{u}</loc></url>")
             urls = urls + en_urls
