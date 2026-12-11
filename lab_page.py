@@ -182,6 +182,11 @@ body.lab-body{
   display:flex;gap:16px;flex-wrap:wrap;
 }
 #lab .lab-foot a:hover{color:var(--lab-pen)}
+/* 页脚访问人数：与 lab 页脚同字号同色，靠右收尾 */
+#lab .lab-foot .visit{margin-left:auto;white-space:nowrap}
+#lab .lab-foot .visit b{font-variant-numeric:tabular-nums;font-weight:600;color:var(--muted)}
+#lab .lab-foot .visit::before{content:'';display:inline-block;width:5px;height:5px;
+  border-radius:50%;background:var(--lab-pen);margin:0 6px 2px 0;vertical-align:middle}
 
 /* ---------------- 移动端 ---------------- */
 @media(max-width:860px){

@@ -30,7 +30,8 @@
         "layout": "list",
         "desc": "鞋履与穿搭的观察记录"
       }
-    ]
+    ],
+    "analyticsToken": "b72a88b82e6f4a1dae0088ffb82fc384"
   },
   "items": [
     {
@@ -148,6 +149,30 @@
       },
       "repo": "https://github.com/JohnnyW081/JAI-siwa",
       "live": "https://johnnyw081.github.io/JAI-siwa/"
+    },
+    {
+      "id": "otoko-slot-career",
+      "title": "职场人生老虎机",
+      "category": "game",
+      "type": "external",
+      "status": "done",
+      "date": "2025-12-11",
+      "desc": "转动 15 次决定你 30 岁能走到哪一步。6 项能力、30 场赛事、23 种结局，最年轻高管只有 0.4% 的几率。",
+      "detail": "一个把「人生选择」压缩成老虎机的小游戏。每年转一次轮，六格分别对应专业力、人脉、存款、表达力、健康、影响力，数值决定你 30 岁时停在哪个位置。\n\n结局有 23 种，从最年轻高管（0.4%）到平凡日子（16%），概率表由 calibrate.js 拟合、verify.js 校验过分布，不是拍脑袋定的数字。\n\n支持简体中文、繁體中文、日本語、English 四种语言，各 1039 条译文。界面素材全部程序化生成（Pillow 画的图标与边框），角色立绘用 CC0 图源。纯静态站，无框架无构建步骤。",
+      "tags": [
+        "vanilla",
+        "老虎机",
+        "多语言",
+        "单页"
+      ],
+      "accent": "#ff3da8",
+      "thumb": "thumbs/otoko-slot-career.png",
+      "entry": {
+        "kind": "link",
+        "label": "开始玩"
+      },
+      "repo": "https://github.com/JohnnyW081/otoko-slot-career",
+      "live": "https://johnnyw081.github.io/otoko-slot-career/"
     }
   ]
 }

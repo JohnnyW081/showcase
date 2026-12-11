@@ -131,11 +131,11 @@ def build_lab_index(site: dict, cats: list[dict], items: list[dict],
 <h2 class="lab-sec-h">记录 <span class="c">{n_art} 篇</span>
 <span class="more"><a href="a/">全部记录</a></span></h2>
 <div class="lab-list">{art_rows}</div>
-
 <div class="lab-foot">
 <a href="sitemap.xml">sitemap</a>
 <a href="a/">全部 {n_art} 篇</a>
 <span>build.py 生成</span>
+<span class="visit" id="visits" hidden>访问 <b id="visits-n">0</b> 人</span>
 </div>
 </main>
 </div>"""
@@ -193,5 +193,12 @@ def lab_shell(site: dict, cats: list[dict], n_art: int,
 </div>
 </div>
 </aside>
-<main class="lab-main">{main_html}</main>
+<main class="lab-main">{main_html}
+<div class="lab-foot">
+<a href="{url("sitemap.xml")}">sitemap</a>
+<a href="{url("a")}/">全部 {n_art} 篇</a>
+<span>build.py 生成</span>
+<span class="visit" id="visits" hidden>访问 <b id="visits-n">0</b> 人</span>
+</div>
+</main>
 </div>"""

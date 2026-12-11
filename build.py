@@ -403,6 +403,11 @@ footer{
   font-size:12px;color:var(--faint);
   border-top:1px solid var(--line);padding-top:16px;
 }
+/* 页脚计数：与版权行同列，默认不占位（hidden），拿到数才显形 */
+.visit{white-space:nowrap}
+.visit b{font-variant-numeric:tabular-nums;font-weight:600;color:var(--muted)}
+.visit::before{content:'';display:inline-block;width:5px;height:5px;
+  border-radius:50%;background:var(--green);margin:0 6px 2px 0;vertical-align:middle}
 
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
@@ -572,6 +577,7 @@ def page(title: str, desc: str, body: str, base: str = "",
              f'<meta name="twitter:image" content="{e(img)}">') if img else ""
     kws = (f'<meta name="keywords" content="{e(keywords)}">'
            if keywords else "")
+    beacon = analytics_beacon()
     return f"""<!doctype html>
 <html lang="{e(lang)}" data-theme="light">
 <head>
@@ -605,8 +611,22 @@ def page(title: str, desc: str, body: str, base: str = "",
 <body{f' class="{body_class}"' if body_class else ""}>
 {body}
 <script src="{base}assets/site.js" defer></script>
+{beacon}
 </body>
 </html>"""
+
+
+def analytics_beacon() -> str:
+    """Cloudflare Web Analytics 采集脚本。
+
+    token 为空时返回空串——本地预览/未配置时不产生任何无意义的请求。
+    脚本走 defer，不阻塞首屏；失败静默，不影响页面功能。
+    """
+    token = (SITE.get("analyticsToken") or "").strip()
+    if not token:
+        return ""
+    return ('<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+            f'data-cf-beacon=\'{{"token":"{e(token)}"}}\'></script>')
 
 
 def nav_href(c: dict, base: str) -> str:
@@ -693,8 +713,18 @@ def footer(base: str, cats: list[dict]) -> str:
 </div>
 <div class="foot-cols">{links}</div>
 </div>
-<div class="copyright">© {date.today().year} {e(SITE["author"])} · 静态站，用 build.py 生成</div>
+<div class="copyright">© {date.today().year} {e(SITE["author"])} · 静态站，用 build.py 生成{visit_counter()}</div>
 </footer>"""
+
+
+def visit_counter() -> str:
+    """页脚访问人数。
+
+    构建时只能是占位——真实人数在前端向 /api/visits 拿。
+    默认隐藏，拿到数才显示：请求失败时页面不会多出一个空的“访问 人次”。
+    """
+    return (' · <span class="visit" id="visits" hidden>访问 '
+            '<b id="visits-n">0</b> 人</span>')
 
 
 # ---------- 页面 ----------
@@ -1259,6 +1289,31 @@ document.querySelectorAll(THEME_SEL).forEach(function (b) {
   if (q) q.addEventListener('input', apply);
   var note = document.querySelector('.pgnote');
   if (note) note.dataset.orig = note.textContent;
+})();
+
+/* ---- 页脚访问人数 ----
+ * 先上报本次访问（后端自动去重、过滤爬虫），再读回累计人数。
+ * 任何失败都静默：计数是锦上添花，不能拖累页面。
+ */
+(function () {
+  var el = document.getElementById('visits');
+  var num = document.getElementById('visits-n');
+  if (!el || !num) return;
+
+  function show(n) {
+    if (typeof n !== 'number' || !isFinite(n) || n <= 0) return;
+    var isEn = (document.documentElement.lang || '').toLowerCase().indexOf('zh') !== 0;
+    num.textContent = n.toLocaleString(isEn ? 'en-US' : 'zh-CN');
+    // 英文站要区分单复数，中文不用
+    var unit = document.getElementById('visits-u');
+    if (unit) unit.textContent = (n === 1) ? 'visitor' : 'visitors';
+    el.hidden = false;
+  }
+
+  fetch('/api/visits', { method: 'GET', credentials: 'omit' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { if (d) show(d.uv); })
+    .catch(function () {});
 })();
 """
 

@@ -1,20 +1,29 @@
 {
   "_comment": "英文站的全部文案。中文原文仍在 data/items.json 与 build.py 里，这里只放英文。改文案改这里，不要动 dist/。",
-
   "site": {
     "name": "Johnny's Lab",
     "tagline": "Everything I've built, in one place",
     "lead_line": "projects",
     "author": "Johnny"
   },
-
   "categories": {
-    "game": { "name": "Games", "desc": "The playable kind" },
-    "tool": { "name": "Tools", "desc": "Things that solve a problem" },
-    "create": { "name": "Creative", "desc": "Made for AI, and for people" },
-    "write": { "name": "Writing", "desc": "Notes on shoes and getting dressed" }
+    "game": {
+      "name": "Games",
+      "desc": "The playable kind"
+    },
+    "tool": {
+      "name": "Tools",
+      "desc": "Things that solve a problem"
+    },
+    "create": {
+      "name": "Creative",
+      "desc": "Made for AI, and for people"
+    },
+    "write": {
+      "name": "Writing",
+      "desc": "Notes on shoes and getting dressed"
+    }
   },
-
   "ui": {
     "lab_mark": "LAB",
     "nav_categories": "categories",
@@ -45,21 +54,17 @@
     "generated_by": "built with build.py",
     "footer_tagline": "Everything I've built, in one place.",
     "see_all": "All {n} records",
-
     "language": "Language",
     "lang_switch": "中文",
     "lang_switch_title": "阅读中文版",
     "lang_switch_to_en": "English",
     "lang_switch_to_en_title": "Read in English",
-
     "order_newest": "Newest first",
     "order_set": "Order",
     "order_by_date": "date",
     "order_by_env": "environment",
-
     "variant_range": "Range",
     "variant_tested_on": "Tested on",
-
     "archive_title": "Archive",
     "archive_desc": "214 essays on footwear and how people wear it. They are short field notes, each triggered by one observation. Currently Chinese only.",
     "archive_heading": "The writing lives in Chinese",
@@ -68,14 +73,17 @@
     "archive_cta_note": "Chinese only — no machine translation.",
     "archive_note": "Why not translated: these notes describe specific construction details and local buying behaviour. A machine translation would keep the words and lose the point."
   },
-
   "items": {
     "puzzle-game": {
       "title": "Puzzle",
       "category": "Games",
       "desc": "A single-file jigsaw game. The original image and the download button unlock only after you finish, so you cannot cheat by copying the picture.",
       "detail": "A jigsaw puzzle in one 48KB file. No dependencies, no framework.\n\nA jigsaw clue image tells you nothing you would not already know. So the original image and the download button stay locked until the last piece lands.",
-      "tags": ["canvas", "vanilla", "single-file"],
+      "tags": [
+        "canvas",
+        "vanilla",
+        "single-file"
+      ],
       "entry_label": "Start the puzzle"
     },
     "fish": {
@@ -83,7 +91,11 @@
       "category": "Tools",
       "desc": "A fishing assistant that reads sea surface temperature from Open-Meteo Marine instead of air temperature, wrapped in a dark aurora interface.",
       "detail": "Anglers care about water temperature. It decides which layer the fish sit in and whether they feed at all.\n\nBut almost every fishing app uses air temperature instead. So I read real sea surface temperature from Open-Meteo Marine instead: an order of magnitude closer to the truth. A dark aurora interface keeps the screen from blinding you after dark.\n\nEverything is public data, nothing to log in to.",
-      "tags": ["Open-Meteo", "SST", "fishing"],
+      "tags": [
+        "Open-Meteo",
+        "SST",
+        "fishing"
+      ],
       "entry_label": "Open the app"
     },
     "image-downloader": {
@@ -91,7 +103,11 @@
       "category": "Tools",
       "desc": "Pulls every image out of a page and groups them by JPG, PNG, WEBP and GIF so you can select one format and download the lot.",
       "detail": "A browser cannot read an image across origins, so all the work happens through a small serverless proxy. Endpoints live on Vercel.\n\nThe hard part was not downloading but deciding what counts as an image. Icons and divider rules were polluting the list, so it measures real rendered size and drops anything under 200px. Animated GIFs are excluded during discovery, not after, or you end up with a folder of reaction memes.",
-      "tags": ["Vercel", "serverless", "CORS"],
+      "tags": [
+        "Vercel",
+        "serverless",
+        "CORS"
+      ],
       "entry_label": "Open the tool"
     },
     "agnes-worker": {
@@ -99,7 +115,11 @@
       "category": "Creative",
       "desc": "A static AI creation bench. Local upload, multi-image keyframes.",
       "detail": "Built to move prompt work out of the terminal and into the browser.\n\nStatic means no backend at all. Every piece of state lives in the browser, images are uploaded locally, and nothing reaches a third party. Multiple keyframes let you hold shot continuity across frames.",
-      "tags": ["AI", "static", "creation bench"],
+      "tags": [
+        "AI",
+        "static",
+        "creation bench"
+      ],
       "entry_label": "Open the studio"
     },
     "siwa": {
@@ -107,11 +127,27 @@
       "category": "Creative",
       "desc": "A 3D leg rig with a wardrobe scene. The mobile bottom bar has been re-gridded twice.",
       "detail": "3D rendering plus garment fit, built for mobile first.\n\nProbably the most-reworked interface here. The bottom bar originally held eight icons in one row, which pushed them off-screen on a phone, so it became a two-row grid. Splitting the water and camera controls into their own cells was what finally made it read as a single piece.",
-      "tags": ["3D", "mobile", "web game"],
+      "tags": [
+        "3D",
+        "mobile",
+        "web game"
+      ],
       "entry_label": "Open the demo"
+    },
+    "otoko-slot-career": {
+      "title": "Career Life Slot",
+      "category": "Games",
+      "desc": "Spin 15 times to see how far you get by 30. Six skills, 30 events, 23 endings — the youngest-executive one is a 0.4% shot.",
+      "detail": "A small game that compresses a whole career of choices into a slot machine. One spin per year, six reels for expertise, network, savings, speaking, health and influence. Where the numbers land decides where you end up at 30.\n\nThere are 23 endings, from youngest executive (0.4%) to an ordinary life (16%). The odds table was fitted with calibrate.js and checked with verify.js, so the numbers aren't made up.\n\nShips in Simplified Chinese, Traditional Chinese, Japanese and English, 1039 translated strings each. All UI art is generated in code with Pillow, portraits come from CC0 sources. Plain static site, no framework, no build step.",
+      "tags": [
+        "vanilla",
+        "slot machine",
+        "multilingual",
+        "single page"
+      ],
+      "entry_label": "Play it"
     }
   },
-
   "groups": {
     "a": "Trend rewrites",
     "b": "Shoes and feet",

@@ -1,10 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "showcase-art",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  "kv_namespaces": [
+    { "binding": "VISITS", "id": "556f49eda95b4def864fbb915d990db2" }
+  ],
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   }

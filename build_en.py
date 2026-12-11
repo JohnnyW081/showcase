@@ -64,7 +64,12 @@ def shell(site_en: dict, cats: list[dict], n_items: int, n_art: int,
 </div>
 </div>
 </aside>
-<main class="lab-main">{main_html}</main>
+<main class="lab-main">{main_html}
+<div class="lab-foot">
+<a href="{url("sitemap.xml")}">sitemap</a>
+<span class="visit" id="visits" hidden><b id="visits-n">0</b> <span id="visits-u">visitors</span></span>
+</div>
+</main>
 </div>"""
 
 
@@ -115,11 +120,7 @@ def build_index(cats: list[dict], items: list[dict], articles: list[dict],
 <h2 class="lab-sec-h">{ui("ui.sec_records")} <span class="c">{n_art}</span>
 <span class="more"><a href="../a/">{ui("ui.more_records")}</a></span></h2>
 <div class="lab-list">{rows}</div>
-
-<div class="lab-foot">
-<a href="../sitemap.xml">sitemap</a>
-<a href="../a/" lang="zh-CN">中文归档 {n_art}</a>
-<span>{ui("ui.generated_by")}</span>
+</main>
 </div>"""
 
     tip = f'{site_en["name"]} · {site_en["tagline"]}'
