@@ -173,6 +173,30 @@
       },
       "repo": "https://github.com/JohnnyW081/otoko-slot-career",
       "live": "https://johnnyw081.github.io/otoko-slot-career/"
+    },
+    {
+      "id": "ai-demo",
+      "title": "AI 演示",
+      "category": "create",
+      "type": "external",
+      "status": "done",
+      "date": "2025-12-13",
+      "desc": "十二页图文，把智能曲线、起飞速度与终局推演一遍。一份关于接下来会发生什么的邀请。",
+      "detail": "一个关于「智能爆炸」的可交互长文演示。十二页，键盘左右键或点击屏幕两侧翻页，每页配一套独立的数据可视化。\n\n内容分四段：先是增量曲线为什么总会长回来，然后是「把写 AI 的程序交给 AI」这个闭环，接着推演起飞速度的三种情形（慢、快、不发生），最后落在诚实的结论上——两个方向都有可能，唯一错误的是假装它不会发生。\n\n页面单文件，无框架无依赖，所有图形都是 canvas 实时绘制。深色星空底 + 单色强调，翻页时数字滚动与曲线生长同步。",
+      "tags": [
+        "canvas",
+        "可视化",
+        "单文件",
+        "长文"
+      ],
+      "accent": "#FF4D26",
+      "thumb": "thumbs/ai-demo.png",
+      "entry": {
+        "kind": "link",
+        "label": "看演示"
+      },
+      "repo": "https://github.com/JohnnyW081/intelligence-explosion",
+      "live": "https://johnnyw081.github.io/intelligence-explosion/"
     }
   ]
 }

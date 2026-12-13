@@ -146,6 +146,19 @@
         "single page"
       ],
       "entry_label": "Play it"
+    },
+    "ai-demo": {
+      "title": "AI Demo",
+      "category": "Writing",
+      "desc": "Twelve pages taking the intelligence curve, the speed of takeoff and one endgame apart. An invitation to what happens next.",
+      "detail": "An interactive long-form piece about the intelligence explosion. Twelve pages, arrow keys or a click on either side to turn. Each page carries its own data visualisation.\n\nIt moves in four parts: why incremental curves always bend back up, the loop where writing the program that writes AI gets handed to AI, three takes on how fast takeoff could go (slow, fast, never), and an honest landing: both directions are real, and the only mistake is pretending it won't happen or that it will happen the way you want.\n\nSingle file, no framework, no dependencies. Every graphic is drawn live on canvas. Dark starfield with one accent colour; page turns synced with rolling numbers and growing curves.",
+      "tags": [
+        "canvas",
+        "visualisation",
+        "single file",
+        "long-form"
+      ],
+      "entry_label": "Open the demo"
     }
   },
   "groups": {

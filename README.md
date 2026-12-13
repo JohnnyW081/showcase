@@ -61,4 +61,4 @@ python fetch_covers.py    # 可反复跑，自动续传、自动跳过死链
 - `status`：`done` / `wip`（后者显示「进行中」黄标）
 - `thumb`：`null` 用分类图形占位；填 `thumbs/x.png` 会覆盖
 
-当前 6 个项目 / 4 个分类。
+当前 7 个项目 / 4 个分类。
